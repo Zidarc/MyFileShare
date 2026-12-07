@@ -5,7 +5,9 @@ Send files, photos and text between your Android phone and your laptop in one ta
 On the phone: tap **Share → Desktop** from any app (Gallery, WhatsApp, Chrome...) and it shows up on the laptop, ready to paste.
 On the laptop: drop a file on the browser tab, or right-click in Chrome and pick **Send to phone**.
 
-> Status: milestone 1 (skeleton): the PWA and the relay hub run locally. See [`docs/ai/PLAN.md`](docs/ai/PLAN.md) for the architecture and milestones.
+> **Live:** https://myfileshare.myfileshare-hub.workers.dev
+>
+> Status: milestone 1 (skeleton): the PWA and the relay hub are deployed. See [`docs/ai/PLAN.md`](docs/ai/PLAN.md) for the architecture and milestones.
 
 ## Features (planned)
 
