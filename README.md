@@ -17,7 +17,11 @@ On the laptop: drop a file on the browser tab, or right-click in Chrome and pick
 
 ## Tech stack
 
-To be confirmed in the plan: installable web app (PWA) with Vite + React + TypeScript, a small relay server, and a Chrome extension.
+- **Phone + laptop app:** one installable web app (PWA) built with Vite, React, TypeScript and Tailwind. On Android it registers as a share target, so it appears in the share sheet.
+- **Relay hub:** Cloudflare Workers + a Durable Object that holds both devices' WebSockets and forwards files in chunks. Files are streamed, not stored.
+- **Chrome extension:** Manifest V3, for the right-click menu, notifications and clipboard.
+
+Architecture diagrams and milestones are in [`docs/ai/PLAN.md`](docs/ai/PLAN.md).
 
 ## Install and run
 
