@@ -1,0 +1,22 @@
+{
+  "name": "myfileshare",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w apps/web",
+    "dev:hub": "npm run dev -w apps/hub",
+    "build": "npm run build -w apps/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test -w packages/protocol",
+    "test:e2e": "playwright test",
+    "deploy": "npm run build && npm run deploy -w apps/hub"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "typescript": "^7.0.2"
+  }
+}

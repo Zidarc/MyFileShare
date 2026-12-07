@@ -118,7 +118,7 @@ sequenceDiagram
 1. **Share target with files** needs the PWA *installed* from Chrome on Android, and shared files from some apps (WhatsApp) may arrive with odd MIME types. Check in M1/M3 on my phone.
 2. **Clipboard on the laptop:** `navigator.clipboard.write` only works when the page is focused, and only for PNG/text. Background tab → "Copy" button or the extension. Unsure whether an extension's offscreen document can write *images* to the clipboard; test in M6.
 3. **Extension staying awake:** Chrome 116+ keeps an extension service worker alive while its WebSocket is active, if messages flow at least every 30 s. Needs a real test with the tab closed.
-4. **Cloudflare limits:** WebSocket message size and Durable Object storage limits on the free plan; I'm not 100% sure of current numbers, so chunks stay at 256 KB and the offline queue stays small. Check the docs in M1.
+4. **Cloudflare limits** (checked 2026-12-07 on the Workers and Durable Objects limits pages): a Durable Object can *receive* WebSocket messages up to 32 MiB; the free plan allows only SQLite-backed Durable Objects, 5 GB of Durable Object storage per account, 8 MB max per stored value/row, 100,000 Worker requests a day (resets at midnight UTC) and 10 ms CPU per request. So 256 KB chunks are well inside the limits, and the offline queue must store items as rows under 8 MB. Not found on those pages: how WebSocket messages count toward the daily request limit. Check the Durable Objects pricing page before M5's queue.
 
 ## 8. Deliberately left out
 
@@ -133,3 +133,13 @@ sequenceDiagram
 - Files are mostly photos, screenshots and documents under ~100 MB; long videos are not a v1 target.
 - Fine to use a `*.workers.dev` URL; a custom domain is optional later.
 - New Cloudflare account on the free plan (no card needed for Workers + Durable Objects).
+
+## 10. Decisions log
+
+- **2026-12-07 (dev, M1):** `apps/extension` is not created until M6; an empty folder adds nothing.
+- **2026-12-07 (dev, M1):** `packages/protocol` ships TypeScript source with no build step; Vite and Wrangler compile it directly.
+- **2026-12-07 (dev, M1):** M1 uses one shared room called `lobby`; the hub accepts only `[A-Za-z0-9_-]{1,64}` room names, ready for M2's sha256 hex.
+- **2026-12-07 (dev, M1):** Playwright runs on the installed Chrome (`channel: 'chrome'`), so there's no Chromium download. CI would need `npx playwright install chromium` and that line removed.
+- **2026-12-07 (dev, M1):** TypeScript 7.0 (the native Go compiler) is used, since that's the current npm version.
+- **2026-12-07 (dev, M1):** The app icon is a placeholder (⇅ on slate) until design mode makes a real one.
+- **2026-12-07 (dev, M1):** `npm audit` shows 4 moderate warnings in `minimatch`, pulled in by `vite-plugin-pwa` → `workbox-build`. It only runs at build time and never ships to the browser. The only fix is downgrading the plugin to 1.x, so it's not taken.
