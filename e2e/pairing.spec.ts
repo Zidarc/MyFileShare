@@ -39,6 +39,7 @@ test('pairs a phone with a laptop, survives a reload, shows when the phone leave
   await phone2.getByRole('link', { name: 'continue here' }).click();
   await phone2.goto('/pair#k=' + 'B'.repeat(22)); // someone else's key
   await expect(phone2.getByRole('alert')).toContainText('already paired');
+  expect(phone2.url()).not.toContain('#k='); // scrubbed on every path, not just after saving
   await phone2.getByRole('link', { name: 'Keep current' }).click();
   await expect(phone2.getByRole('status').first()).toHaveText(/Paired with Laptop/); // still the original pairing
   await phone2.goto('/pair#k=' + 'B'.repeat(22));

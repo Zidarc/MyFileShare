@@ -26,14 +26,12 @@ function PairPage() {
 
   const save = () =>
     createPairing(key!).then(
-      () => {
-        history.replaceState(null, '', '/pair');
-        setState('done');
-      },
+      () => setState('done'),
       () => setState('invalid'),
     );
 
   useEffect(() => {
+    history.replaceState(null, '', '/pair'); // the key is in state now; don't leave it in the address bar or history
     if (!key) return setState('invalid');
     // A link must not silently replace an existing pairing: anyone could send you one with their own key.
     loadPairing().then((existing) => (existing && existing.key !== key ? setState('confirm') : existing ? setState('done') : save()), () => setState('invalid'));
