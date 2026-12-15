@@ -174,7 +174,7 @@ sequenceDiagram
 - Keepalive: the client sends `ping` every 20 s; the hub answers with `setWebSocketAutoResponse('ping','pong')`, which replies without waking the object, so it costs no CPU.
 - Drop the M1 `lobby` echo.
 
-**QR library:** recommended `uqr` (0.1.3, zero dependencies, outputs SVG straight into the page). Alternative: `qrcode` (1.5.4, more popular, but pulls in 3 dependencies). Needs a yes from me before `npm install` either way.
+**QR library:** `uqr` (0.1.3, zero dependencies, outputs SVG straight into the page). Approved 2026-12-16; dev can `npm install uqr` in `apps/web`.
 
 **Risk to check first, on the real phone:** does a key saved by the Chrome tab (from the QR scan) show up in the installed PWA? Chrome on Android normally shares storage between a site and its installed app, but check before building the rest. **Fallback if not:** a "Scan QR" button inside the PWA using the built-in `BarcodeDetector` API (Chrome Android supports it, no library needed), plus "paste link" as a last resort.
 
