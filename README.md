@@ -7,7 +7,7 @@ On the laptop: drop a file on the browser tab, or right-click in Chrome and pick
 
 > **Live:** https://myfileshare.myfileshare-hub.workers.dev
 >
-> Status: milestone 1 (skeleton): the PWA and the relay hub are deployed. See [`docs/ai/PLAN.md`](docs/ai/PLAN.md) for the architecture and milestones.
+> Status: milestone 2 (pairing): pair a phone and a laptop with a QR code and see each other online. See [`docs/ai/PLAN.md`](docs/ai/PLAN.md) for the architecture and milestones.
 
 ## Features (planned)
 
@@ -25,6 +25,14 @@ On the laptop: drop a file on the browser tab, or right-click in Chrome and pick
 
 Architecture diagrams and milestones are in [`docs/ai/PLAN.md`](docs/ai/PLAN.md).
 
+## Pairing
+
+1. Open the site on your laptop. It makes a pairing and shows a QR code (and a link you can copy).
+2. Scan the QR code with your phone's camera. The link opens in Chrome and saves the pairing; then open **MyFileShare** from your home screen.
+3. Each side shows **Paired with Laptop/Phone** with a green dot while the other is online. **Unpair** forgets it; pairing again makes a fresh code.
+
+The QR code holds a random 128-bit key in the part of the link after `#`, which browsers never send to a server. The hub only sees a SHA-256 hash of it (the room name). Messages are not yet end-to-end encrypted (planned for milestone 7), so treat the pairing link like a password. To try pairing locally, use the deployed site on your phone, since a phone can't reach `localhost`.
+
 ## Install and run
 
 You need Node.js 24+ and Google Chrome (the end-to-end test uses your installed Chrome).
@@ -35,13 +43,13 @@ npm run dev:hub    # terminal 1: Worker + Durable Object on http://localhost:878
 npm run dev:web    # terminal 2: PWA with hot reload on http://localhost:5173 (forwards /ws to the hub)
 ```
 
-Open http://localhost:5173. It should say **Hub connected**.
+Open http://localhost:5173. It should say **Hub connected** and show a pairing QR code.
 
 | Command | What it does |
 |---|---|
 | `npm test` | Unit tests for the shared protocol (Vitest) |
 | `npm run typecheck` | Type-checks every workspace |
-| `npm run test:e2e` | Builds the PWA, starts the hub, and checks in Chrome that the page connects and is installable (Playwright) |
+| `npm run test:e2e` | Builds the PWA, starts the hub, and runs the hub tests and a two-browser (laptop + phone) pairing test in Chrome (Playwright) |
 | `npm run build` | Builds the PWA into `apps/web/dist` |
 | `npm run deploy` | Builds and deploys to Cloudflare (`npx wrangler login` the first time) |
 
@@ -51,7 +59,7 @@ Open http://localhost:5173. It should say **Hub connected**.
 apps/web           PWA (phone + laptop UI, service worker)
 apps/hub           Cloudflare Worker + Durable Object; also serves apps/web/dist
 packages/protocol  Message types shared by web and hub
-e2e                Playwright smoke test
+e2e                Playwright tests (hub, pairing)
 ```
 
 The Chrome extension (`apps/extension`) arrives in milestone 6.
