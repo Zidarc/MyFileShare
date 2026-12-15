@@ -97,7 +97,7 @@ sequenceDiagram
   Hub-->>App: ack → "Sent ✓", close
 ```
 
-**Pairing:** laptop opens the site → makes a key → shows a QR of `https://<site>/pair#k=<key>` (after `#` so it never reaches the server logs). Phone scans it with the camera, opens the PWA, saves the key. Both connect to `/ws?room=<sha256(key)>` and prove they hold the key. Re-pair = new key.
+**Pairing:** laptop opens the site → makes a key → shows a QR of `https://<site>/pair#k=<key>` (after `#` so it never reaches the server logs). Phone scans it with the camera, opens the PWA, saves the key. Both connect to `/ws?room=<sha256(key)>`; the room id itself is the proof (see the M2 spec in section 11). Re-pair = new key.
 
 ## 6. Milestones (each one demoable and testable)
 
@@ -105,7 +105,7 @@ sequenceDiagram
 - [x] **M1: Skeleton, deployed.** Monorepo; PWA installs on the phone (manifest + service worker); Worker + Durable Object echo WebSocket; deployed to `*.workers.dev`; README install/run section.
   *Demo:* "Add to Home screen" works; a page shows "hub connected". *Test:* Vitest on `protocol`, one Playwright smoke test.
 - [ ] **M2: Pairing.** QR on the laptop, scan on the phone, both show "Paired with Laptop/Phone" and online/offline dots.
-  *Demo:* pair, close and reopen both, still paired.
+  *Demo:* pair, close and reopen both, still paired. **Full spec: section 11.**
 - [ ] **M3: Phone → laptop (the smallest version).** Share target in the manifest; service worker accepts the POST; chunked relay; laptop shows the item with Download.
   *Demo:* Gallery → Share → Desktop → photo on the laptop in under 3 s on Wi-Fi. Text and links too.
 - [ ] **M4: Paste-ready + history.** Auto-copy to clipboard when the laptop tab is focused (images converted to PNG, the only image type the clipboard API accepts), otherwise a big "Copy" button. History of the last 50 items in IndexedDB on both sides.
@@ -143,3 +143,45 @@ sequenceDiagram
 - **2026-12-07 (dev, M1):** TypeScript 7.0 (the native Go compiler) is used, since that's the current npm version.
 - **2026-12-07 (dev, M1):** The app icon is a placeholder (⇅ on slate) until design mode makes a real one.
 - **2026-12-07 (dev, M1):** `npm audit` shows 4 moderate warnings in `minimatch`, pulled in by `vite-plugin-pwa` → `workbox-build`. It only runs at build time and never ships to the browser. The only fix is downgrading the plugin to 1.x, so it's not taken.
+- **2026-12-16 (plan, M2):** No separate "prove the key" handshake. The room id is a SHA-256 of a 128-bit random key, so it can't be guessed; only Cloudflare ever sees it. Real secrecy comes from end-to-end encryption in M7.
+- **2026-12-16 (plan, M2):** The pairing key is stored in IndexedDB, not localStorage, because the M3 service worker must read it.
+- **2026-12-16 (plan, M2):** Presence is per device (random `deviceId`), not per role, so the M6 extension can sit next to the laptop tab.
+
+## 11. Milestone specs
+
+### M2: Pairing
+
+**Goal:** pair once with a QR code; both sides show "Paired" plus an online/offline dot for the other device, and stay paired after closing and reopening.
+
+**Flow**
+1. Laptop opens the site with no stored pairing → generates a 128-bit key (`crypto.getRandomValues`, base64url, 22 chars) → shows a QR of `https://<site>/pair#k=<key>` plus a "Copy link" button (fallback and test hook).
+2. Phone scans the QR with the camera → the link opens in Chrome → `/pair` reads the key from the `#` fragment, saves it, removes the fragment from the address bar (`history.replaceState`), and shows "Paired ✓, open MyFileShare from your home screen".
+3. Both devices connect to `/ws?room=<sha256hex(key)>` and send `hello`. The hub replies to everyone in the room with `presence`.
+4. Laptop: QR screen → "Paired with Phone ●". Phone: "Paired with Laptop ●". The dot goes grey when the other device drops.
+5. **Unpair** button on each device deletes its stored pairing. Pairing again makes a new key (and so a new room); the old room is simply never used again.
+
+**Stored on each device** (IndexedDB, one record): `{ key, roomId, deviceId, kind: 'phone' | 'laptop', name }`. `kind` comes from the user agent (contains "Android" → phone). `name` is the default "Phone" or "Laptop" for now.
+
+**Protocol** (`packages/protocol`, JSON text messages)
+- `hello { deviceId, kind, name }`: client → hub, first message after connecting.
+- `presence { devices: [{ deviceId, kind, name }] }`: hub → all, sent whenever someone joins or leaves. Online = in the list.
+- `relay { ... }`: anything else is forwarded unchanged to every *other* socket in the room. M2 doesn't use it yet; M3 builds on it.
+- Helpers + unit tests: `makeKey()`, `roomIdFromKey()` (deterministic, 64 hex chars), `parsePairUrl()`, `isHello()` / `isPresence()` validators.
+
+**Hub** (Durable Object)
+- Keep each socket's `hello` info with `ws.serializeAttachment()` so it survives hibernation (when Cloudflare puts an idle object to sleep).
+- At most 4 sockets per room (phone, laptop tab, extension, a spare); close the 5th with code 1008.
+- Keepalive: the client sends `ping` every 20 s; the hub answers with `setWebSocketAutoResponse('ping','pong')`, which replies without waking the object, so it costs no CPU.
+- Drop the M1 `lobby` echo.
+
+**QR library:** recommended `uqr` (0.1.3, zero dependencies, outputs SVG straight into the page). Alternative: `qrcode` (1.5.4, more popular, but pulls in 3 dependencies). Needs a yes from me before `npm install` either way.
+
+**Risk to check first, on the real phone:** does a key saved by the Chrome tab (from the QR scan) show up in the installed PWA? Chrome on Android normally shares storage between a site and its installed app, but check before building the rest. **Fallback if not:** a "Scan QR" button inside the PWA using the built-in `BarcodeDetector` API (Chrome Android supports it, no library needed), plus "paste link" as a last resort.
+
+**Done when**
+- Playwright: two browser contexts (laptop + phone). The laptop copies the link, the phone opens it, both show the other device online; close the phone context → laptop dot goes grey; reload both → still paired.
+- Vitest: protocol helpers above.
+- Manual demo on the real phone + laptop against the deployed site.
+- README gets a short "Pairing" section.
+
+**Not in M2:** renaming devices, a device list or settings page, more than one phone, encryption (M7).
