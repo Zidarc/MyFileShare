@@ -102,7 +102,7 @@ sequenceDiagram
 ## 6. Milestones (each one demoable and testable)
 
 - [x] **M0: Repo.** Private repo, MIT LICENSE, README, GitHub About + topics, this plan.
-- [ ] **M1: Skeleton, deployed.** Monorepo; PWA installs on the phone (manifest + service worker); Worker + Durable Object echo WebSocket; deployed to `*.workers.dev`; README install/run section.
+- [x] **M1: Skeleton, deployed.** Monorepo; PWA installs on the phone (manifest + service worker); Worker + Durable Object echo WebSocket; deployed to `*.workers.dev`; README install/run section.
   *Demo:* "Add to Home screen" works; a page shows "hub connected". *Test:* Vitest on `protocol`, one Playwright smoke test.
 - [ ] **M2: Pairing.** QR on the laptop, scan on the phone, both show "Paired with Laptop/Phone" and online/offline dots.
   *Demo:* pair, close and reopen both, still paired.
