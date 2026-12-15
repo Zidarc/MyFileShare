@@ -1,5 +1,12 @@
 # Handoff log (newest on top)
 
+## 2026-12-16 · dev · M1 done: skeleton deployed and installed on the phone
+- **Done:** monorepo (`apps/web`, `apps/hub`, `packages/protocol`); Worker + SQLite Durable Object echo hub on `/ws?room=<id>`; PWA shows "Hub connected"; Vitest (protocol), typecheck, Playwright smoke test (installed Chrome). Live: https://myfileshare.myfileshare-hub.workers.dev (checked 200 + WS echo 115 ms; installed on the phone). Commits `335365d`, `5bf56fe`, `ca470fa`, all pushed.
+- **Decisions:** logged in PLAN section 10 (extension deferred to M6, one `lobby` room until M2, placeholder icon, `minimatch` audit warnings ignored). Cloudflare free limits are in PLAN section 7.
+- **Open:** GitHub About website link not set (waiting for a yes to `gh repo edit --homepage`). How WebSocket messages count toward the free daily request limit is unverified; check before M5's offline queue. Icon is a placeholder.
+- **Working style:** small commits, pushed as I go (saved in memory).
+- **Next:** dev should start M2 (pairing): protocol key helper + tests, hub relays between the two sockets and announces join/leave, laptop QR (needs the `qrcode` npm package, user asked to approve), phone saves the key, Playwright pairing test, deploy. Commands: `npm run dev:hub`, `npm run dev:web`, `npm test`, `npm run test:e2e`, `npm run deploy`.
+
 ## 2026-12-07 · plan · M0 done, ready for M1
 
 **Done**
