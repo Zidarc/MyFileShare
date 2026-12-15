@@ -1,57 +1,96 @@
-import { useEffect, useState } from 'react';
-import { encode, parse } from '@myfileshare/protocol';
+import { useEffect, useState, type ReactNode } from 'react';
+import { makeKey, pairUrl, parsePairUrl } from '@myfileshare/protocol';
+import { renderSVG } from 'uqr';
+import { clearPairing, createPairing, deviceKind, loadPairing, type Pairing } from './pairing';
+import { useHub } from './useHub';
 
-type Status = { kind: 'connecting' } | { kind: 'connected'; rtt: number } | { kind: 'offline' };
+const Page = ({ children }: { children: ReactNode }) => (
+  <main className="min-h-dvh grid place-items-center bg-slate-900 text-slate-100 p-6">
+    <div className="text-center space-y-4 max-w-sm">
+      <h1 className="text-3xl font-semibold">MyFileShare</h1>
+      {children}
+    </div>
+  </main>
+);
 
-// M1: one shared room until pairing (M2) gives each pair its own.
-const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=lobby`;
+const buttonClass = 'rounded-lg bg-slate-700 px-3 py-1.5 text-sm hover:bg-slate-600';
 
 export default function App() {
-  const [status, setStatus] = useState<Status>({ kind: 'connecting' });
+  return location.pathname === '/pair' ? <PairPage /> : <Home />;
+}
+
+/** Opened from the QR code: saves the key from the link, then removes it from the address bar. */
+function PairPage() {
+  const [state, setState] = useState<'saving' | 'done' | 'invalid'>('saving');
 
   useEffect(() => {
-    let ws: WebSocket;
-    let retry: ReturnType<typeof setTimeout>;
-    let stopped = false;
-
-    const connect = () => {
-      ws = new WebSocket(WS_URL);
-      ws.onopen = () => ws.send(encode({ type: 'ping', t: Date.now() }));
-      ws.onmessage = (e) => {
-        const msg = parse(e.data);
-        if (msg?.type === 'ping') setStatus({ kind: 'connected', rtt: Date.now() - msg.t });
-      };
-      ws.onclose = () => {
-        if (stopped) return;
-        setStatus({ kind: 'offline' });
-        retry = setTimeout(connect, 2000);
-      };
-    };
-    connect();
-
-    return () => {
-      stopped = true;
-      clearTimeout(retry);
-      ws.close();
-    };
+    const key = parsePairUrl(location.href);
+    if (!key) return setState('invalid');
+    createPairing(key).then(
+      () => {
+        history.replaceState(null, '', '/pair');
+        setState('done');
+      },
+      () => setState('invalid'),
+    );
   }, []);
 
-  const [dot, label] =
-    status.kind === 'connected'
-      ? ['bg-emerald-400', `Hub connected (${status.rtt} ms)`]
-      : status.kind === 'connecting'
-        ? ['bg-amber-400', 'Connecting to hub…']
-        : ['bg-rose-500', 'Hub offline, retrying…'];
+  return (
+    <Page>
+      {state === 'saving' && <p className="text-slate-300">Pairing…</p>}
+      {state === 'done' && (
+        <>
+          <p role="status" className="text-emerald-400 text-lg">Paired ✓</p>
+          <p className="text-slate-300">Open MyFileShare from your home screen, or <a className="underline" href="/">continue here</a>.</p>
+        </>
+      )}
+      {state === 'invalid' && <p role="alert" className="text-rose-400">This pairing link is not valid. Scan a fresh QR code from your laptop.</p>}
+    </Page>
+  );
+}
+
+function Home() {
+  const [pairing, setPairing] = useState<Pairing | null | undefined>(undefined); // undefined = still loading
+
+  // A laptop with no pairing makes one straight away; a phone has to scan a laptop's QR code.
+  useEffect(() => {
+    if (pairing !== undefined) return;
+    loadPairing().then((p) => (p || deviceKind() === 'phone' ? setPairing(p ?? null) : createPairing(makeKey()).then(setPairing)));
+  }, [pairing]);
+
+  if (pairing === undefined) return <Page><p className="text-slate-300">Loading…</p></Page>;
+  if (pairing === null)
+    return <Page><p className="text-slate-300">Not paired yet. Open MyFileShare on your laptop and scan the QR code with your phone's camera.</p></Page>;
+  return <Paired pairing={pairing} onUnpair={() => clearPairing().then(() => setPairing(undefined))} />;
+}
+
+function Paired({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void }) {
+  const { connected, devices } = useHub(pairing);
+  const peer = pairing.kind === 'phone' ? 'Laptop' : 'Phone';
+  const peerOnline = devices.some((d) => d.kind !== pairing.kind);
 
   return (
-    <main className="min-h-dvh grid place-items-center bg-slate-900 text-slate-100 p-6">
-      <div className="text-center space-y-4">
-        <h1 className="text-3xl font-semibold">MyFileShare</h1>
-        <p role="status" className="inline-flex items-center gap-2 text-slate-300">
-          <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
-          {label}
-        </p>
-      </div>
-    </main>
+    <Page>
+      <p role="status" className="inline-flex items-center gap-2 text-lg">
+        <span aria-hidden className={`size-2.5 rounded-full ${peerOnline ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+        Paired with {peer}
+        <span className="sr-only">{peerOnline ? 'online' : 'offline'}</span>
+      </p>
+      <p className="text-sm text-slate-400">{connected ? 'Hub connected' : 'Connecting to hub…'}</p>
+      {pairing.kind === 'laptop' && !peerOnline && <PairQr pairingKey={pairing.key} />}
+      <button className={buttonClass} onClick={onUnpair}>Unpair</button>
+    </Page>
+  );
+}
+
+function PairQr({ pairingKey }: { pairingKey: string }) {
+  const link = pairUrl(location.origin, pairingKey);
+  return (
+    <div className="space-y-3">
+      <p className="text-slate-300">Scan with your phone's camera to pair it:</p>
+      <div className="mx-auto size-56 rounded-lg overflow-hidden [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(link) }} />
+      <input readOnly aria-label="Pairing link" value={link} onFocus={(e) => e.target.select()} className="w-full rounded bg-slate-800 px-2 py-1 text-xs text-slate-300" />
+      <button className={buttonClass} onClick={() => navigator.clipboard.writeText(link)}>Copy link</button>
+    </div>
   );
 }
