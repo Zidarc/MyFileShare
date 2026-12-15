@@ -10,5 +10,8 @@
   },
   "devDependencies": {
     "wrangler": "^4.171.0"
+  },
+  "dependencies": {
+    "@myfileshare/protocol": "*"
   }
 }
