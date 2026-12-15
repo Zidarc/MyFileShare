@@ -21,23 +21,37 @@ export default function App() {
 
 /** Opened from the QR code: saves the key from the link, then removes it from the address bar. */
 function PairPage() {
-  const [state, setState] = useState<'saving' | 'done' | 'invalid'>('saving');
+  const [state, setState] = useState<'saving' | 'confirm' | 'done' | 'invalid'>('saving');
+  const [key] = useState(() => parsePairUrl(location.href));
 
-  useEffect(() => {
-    const key = parsePairUrl(location.href);
-    if (!key) return setState('invalid');
-    createPairing(key).then(
+  const save = () =>
+    createPairing(key!).then(
       () => {
         history.replaceState(null, '', '/pair');
         setState('done');
       },
       () => setState('invalid'),
     );
+
+  useEffect(() => {
+    if (!key) return setState('invalid');
+    // A link must not silently replace an existing pairing: anyone could send you one with their own key.
+    loadPairing().then((existing) => (existing && existing.key !== key ? setState('confirm') : existing ? setState('done') : save()), () => setState('invalid'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on load
   }, []);
 
   return (
     <Page>
       {state === 'saving' && <p className="text-slate-300">Pairing…</p>}
+      {state === 'confirm' && (
+        <>
+          <p role="alert" className="text-amber-300">This device is already paired. Replace the pairing with the one in this link? Only do this if you just scanned the QR code on your own laptop.</p>
+          <div className="flex justify-center gap-2">
+            <button className={buttonClass} onClick={() => { setState('saving'); save(); }}>Replace pairing</button>
+            <a className={buttonClass} href="/">Keep current</a>
+          </div>
+        </>
+      )}
       {state === 'done' && (
         <>
           <p role="status" className="text-emerald-400 text-lg">Paired ✓</p>

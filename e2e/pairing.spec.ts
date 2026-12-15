@@ -33,6 +33,18 @@ test('pairs a phone with a laptop, survives a reload, shows when the phone leave
   await phoneCtx.close();
   await expect(laptopStatus).toHaveText(/Paired with Phone\s*offline/);
 
+  // A link with a different key must not silently replace an existing pairing.
+  const phone2 = await (await browser.newContext(devices['Pixel 7'])).newPage();
+  await phone2.goto(link);
+  await phone2.getByRole('link', { name: 'continue here' }).click();
+  await phone2.goto('/pair#k=' + 'B'.repeat(22)); // someone else's key
+  await expect(phone2.getByRole('alert')).toContainText('already paired');
+  await phone2.getByRole('link', { name: 'Keep current' }).click();
+  await expect(phone2.getByRole('status').first()).toHaveText(/Paired with Laptop/); // still the original pairing
+  await phone2.goto('/pair#k=' + 'B'.repeat(22));
+  await phone2.getByRole('button', { name: 'Replace pairing' }).click();
+  await expect(phone2.getByRole('status')).toHaveText('Paired ✓');
+
   // Unpair makes a new key.
   await laptop.getByRole('button', { name: 'Unpair' }).click();
   await expect(laptop.getByLabel('Pairing link')).not.toHaveValue(link);
