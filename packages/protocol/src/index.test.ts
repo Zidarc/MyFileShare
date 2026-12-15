@@ -1,32 +1,54 @@
 import { expect, test } from 'vitest';
-import { encode, isKey, newKey, parse, roomId } from './index';
+import { isHello, isPresence, makeKey, pairUrl, parseJson, parsePairUrl, roomIdFromKey } from './index';
 
-test('round-trips a ping', () => {
-  expect(parse(encode({ type: 'ping', t: 42 }))).toEqual({ type: 'ping', t: 42 });
+const phone = { deviceId: 'd1', kind: 'phone', name: 'Phone' } as const;
+
+test('parseJson never throws and ignores binary', () => {
+  expect(parseJson('{"a":1}')).toEqual({ a: 1 });
+  expect(parseJson('nope')).toBeNull();
+  expect(parseJson(new ArrayBuffer(4))).toBeNull();
 });
 
-test('rejects bad input', () => {
-  for (const bad of ['', 'nope', 'null', '[]', '{"type":"ping"}', '{"type":"other","t":1}', '{"type":"ping","t":"1"}']) {
-    expect(parse(bad)).toBeNull();
+test('isHello accepts a good hello and rejects bad ones', () => {
+  expect(isHello({ type: 'hello', ...phone })).toBe(true);
+  for (const bad of [
+    null,
+    'hello',
+    { type: 'hello' },
+    { type: 'hello', ...phone, kind: 'tablet' },
+    { type: 'hello', ...phone, deviceId: '' },
+    { type: 'hello', ...phone, name: 'x'.repeat(65) },
+    { type: 'presence', ...phone },
+  ]) {
+    expect(isHello(bad)).toBe(false);
   }
-  expect(parse(new ArrayBuffer(4))).toBeNull();
 });
 
-test('round-trips presence and rejects a malformed one', () => {
-  const msg = { type: 'presence', role: 'phone', online: true } as const;
-  expect(parse(encode(msg))).toEqual(msg);
-  expect(parse('{"type":"presence","role":"phone"}')).toBeNull();
+test('isPresence checks every device in the list', () => {
+  expect(isPresence({ type: 'presence', devices: [] })).toBe(true);
+  expect(isPresence({ type: 'presence', devices: [phone] })).toBe(true);
+  expect(isPresence({ type: 'presence', devices: [phone, { deviceId: 'x' }] })).toBe(false);
+  expect(isPresence({ type: 'presence' })).toBe(false);
 });
 
-test('newKey makes valid, unique keys; isKey rejects the rest', () => {
-  const a = newKey();
-  expect(isKey(a)).toBe(true);
-  expect(newKey()).not.toBe(a);
-  for (const bad of ['', 'short', a + 'x', a.slice(0, 21) + '!', '../' + a.slice(3)]) expect(isKey(bad)).toBe(false);
+test('makeKey makes 22-char base64url keys that differ each time', () => {
+  const key = makeKey();
+  expect(key).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  expect(makeKey()).not.toBe(key);
 });
 
-test('roomId is a stable sha256 hex that differs from the key', async () => {
+test('roomIdFromKey is a stable sha256 hex that does not contain the key', async () => {
   const key = 'A'.repeat(22);
-  expect(await roomId(key)).toBe('839d010563e550c619a323d6578f3ae84a8ecd18ac82f9c4ba05de12f1c96772');
-  expect(await roomId(key)).not.toBe(await roomId('B'.repeat(22)));
+  const room = await roomIdFromKey(key);
+  expect(room).toBe('839d010563e550c619a323d6578f3ae84a8ecd18ac82f9c4ba05de12f1c96772');
+  expect(room).toMatch(/^[0-9a-f]{64}$/);
+  expect(await roomIdFromKey('B'.repeat(22))).not.toBe(room);
+});
+
+test('parsePairUrl reads the key from the fragment and rejects bad links', () => {
+  const key = makeKey();
+  expect(parsePairUrl(pairUrl('https://x.dev', key))).toBe(key);
+  for (const bad of ['', 'not a url', 'https://x.dev/pair', 'https://x.dev/pair#k=short', `https://x.dev/pair?k=${key}`, `https://x.dev/pair#k=${key}!`]) {
+    expect(parsePairUrl(bad)).toBeNull();
+  }
 });
