@@ -52,7 +52,8 @@ test('pairs a phone with a laptop, survives a reload, shows when the phone leave
 });
 
 test('an unpaired phone, a bad link, and the PWA files', async ({ browser, request }) => {
-  const phone = await (await browser.newContext(devices['Pixel 7'])).newPage();
+  const phoneCtx = await browser.newContext(devices['Pixel 7']);
+  const phone = await phoneCtx.newPage();
   await phone.goto('/');
   await expect(phone.getByText('Not paired yet')).toBeVisible();
 
@@ -62,6 +63,13 @@ test('an unpaired phone, a bad link, and the PWA files', async ({ browser, reque
   const manifest = await (await request.get('/manifest.webmanifest')).json();
   expect(manifest.name).toBe('MyFileShare');
   expect((await request.get('/sw.js')).ok()).toBe(true);
+
+  // The service worker is active, and it answers page navigations offline (from the cached index.html).
+  await phone.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await phone.reload(); // now controlled by the worker
+  await phoneCtx.setOffline(true);
+  await phone.goto('/pair#k=nope');
+  await expect(phone.getByRole('alert')).toContainText('not valid');
 });
 
 test('a pairing saved by the old (version 1) database survives the upgrade', async ({ browser }) => {

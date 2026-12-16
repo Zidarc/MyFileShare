@@ -8,6 +8,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      // Hand-written worker (src/sw.ts) because only our own code can catch the Android share POST.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: { globPatterns: ['**/*.{js,css,html,png,webmanifest}'] },
       registerType: 'autoUpdate',
       manifest: {
         name: 'MyFileShare',
