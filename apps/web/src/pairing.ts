@@ -1,32 +1,12 @@
 import { roomIdFromKey, type Kind } from '@myfileshare/protocol';
+import { run } from './db';
 
-/** The one pairing record each device keeps. IndexedDB (not localStorage) so the M3 service worker can read it too. */
+/** The one pairing record each device keeps. IndexedDB (not localStorage) so the service worker can read it too. */
 export type Pairing = { key: string; roomId: string; deviceId: string; kind: Kind; name: string };
 
-const open = () =>
-  new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open('myfileshare', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('kv');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-
-async function run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await open();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const req = op(db.transaction('kv', mode).objectStore('kv'));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export const loadPairing = () => run<Pairing | undefined>('readonly', (s) => s.get('pairing'));
-export const savePairing = (p: Pairing) => run('readwrite', (s) => s.put(p, 'pairing'));
-export const clearPairing = () => run('readwrite', (s) => s.delete('pairing'));
+export const loadPairing = () => run<Pairing | undefined>('kv', 'readonly', (s) => s.get('pairing'));
+export const savePairing = (p: Pairing) => run('kv', 'readwrite', (s) => s.put(p, 'pairing'));
+export const clearPairing = () => run('kv', 'readwrite', (s) => s.delete('pairing'));
 
 export const deviceKind = (): Kind => (/Android/i.test(navigator.userAgent) ? 'phone' : 'laptop');
 

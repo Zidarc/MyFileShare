@@ -63,3 +63,25 @@ test('an unpaired phone, a bad link, and the PWA files', async ({ browser, reque
   expect(manifest.name).toBe('MyFileShare');
   expect((await request.get('/sw.js')).ok()).toBe(true);
 });
+
+test('a pairing saved by the old (version 1) database survives the upgrade', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/pair#k=nope'); // any page on the origin; an invalid key never touches the database
+  const key = 'A'.repeat(22);
+  await page.evaluate(
+    ([key]) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('myfileshare', 1); // what M1/M2 created
+        req.onupgradeneeded = () => req.result.createObjectStore('kv');
+        req.onsuccess = () => {
+          const tx = req.result.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put({ key, roomId: 'a'.repeat(64), deviceId: 'old', kind: 'laptop', name: 'Laptop' }, 'pairing');
+          tx.oncomplete = () => (req.result.close(), resolve());
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    [key],
+  );
+  await page.goto('/');
+  await expect(page.getByLabel('Pairing link')).toHaveValue(new RegExp(`#k=${key}$`)); // same key, not a new one
+});
