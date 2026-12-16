@@ -1,10 +1,17 @@
 # Handoff log (newest on top)
 
-## 2026-12-16 · plan · M2 spec written
-- **Done:** PLAN section 11 now has the full M2 (pairing) spec: flow, IndexedDB record, `hello`/`presence`/`relay` messages, hub rules (max 4 sockets, hibernation-safe attachments, auto ping/pong), tests and "done when". Commit `6b1f854`.
-- **Decisions:** the room id (sha256 of the key) is the only proof, with no extra handshake; key stored in IndexedDB; presence tracked per `deviceId`.
-- **Next (dev):** first test on the real phone whether a key saved from the QR link in Chrome is visible in the installed PWA (fallback: in-app `BarcodeDetector` scanner). Then build M2 per section 11.
-- **Resolved with the user:** QR library = `uqr` (approved to install). GitHub About website link set to https://myfileshare.myfileshare-hub.workers.dev.
+## 2026-12-16 · dev · M2 (pairing) done, deployed and checked on the real phone
+- **Done:** QR pairing per PLAN section 11. `packages/protocol` (hello/presence, makeKey, roomIdFromKey, parsePairUrl + Vitest, 6 tests); `apps/hub` Room relays between sockets, per-device presence via `serializeAttachment`, max 4 sockets (1008), auto ping/pong, rooms must be 64-hex; `apps/web` laptop QR (`uqr`) + copy-link, `/pair` page, IndexedDB record (`pairing.ts`), `useHub.ts`, online dots, Unpair. Playwright: `e2e/hub.spec.ts` + `e2e/pairing.spec.ts` (5 pass; phone = `devices['Pixel 7']`). Live: https://myfileshare.myfileshare-hub.workers.dev. Last commit `f6af713`, all pushed.
+- **Decisions:** logged in PLAN section 10 (end). Chrome and the installed PWA share IndexedDB (checked on the phone), so no "Scan QR" fallback. Two security-review fixes: `/pair` asks before replacing a different key, and removes `#k=` from the URL on every path. Single-use links skipped (revisit with M7).
+- **Open:** how WebSocket messages count toward the free daily request limit is unverified (check before M5). Placeholder icon. Dev-only: React StrictMode can make two keys on a first laptop visit. M2 spec's "README Pairing section" is done.
+- **Working style:** small commits, pushed as I go; deploy with `npm run deploy` (logged in as the user's personal Cloudflare account).
+- **Next:** dev should start M3 (phone to laptop): manifest `share_target` (POST, files), service worker route saving shared files to IndexedDB, `offer`/`chunk` messages + chunk split/join helper with tests, phone `/send` page, laptop item list with Download, two-browser test, deploy. After deploying, the phone may need the home-screen app removed and re-added to list "MyFileShare" in the share sheet.
+
+## 2026-12-16 · plan · M2 (pairing) fully specced, ready for dev
+- **Done:** `docs/ai/PLAN.md` section 11 has the M2 spec: flow, IndexedDB record `{key, roomId, deviceId, kind, name}`, `hello`/`presence`/`relay` messages, hub rules (max 4 sockets, close the 5th with 1008; `serializeAttachment` so it survives hibernation; `setWebSocketAutoResponse('ping','pong')`), tests and "done when". GitHub About website link set to https://myfileshare.myfileshare-hub.workers.dev. Commits `6b1f854`, `76c27c4`, `939125d`.
+- **Decisions:** the room id (sha256 hex of a 128-bit key) is the only proof, with no extra handshake; real secrecy comes from E2E encryption in M7. The key lives in IndexedDB because the M3 service worker can't read localStorage. Presence is per `deviceId`, so the M6 extension can sit next to the laptop tab. QR library = `uqr` (approved; `npm install uqr` in `apps/web`).
+- **Open:** not yet checked whether a key saved by Chrome (from the QR scan) is visible in the installed PWA. Fallback: an in-app "Scan QR" using `BarcodeDetector`, plus "paste link". How WebSocket messages count toward the free daily request limit is still unverified (needed before M5).
+- **Next:** dev should first test the shared-storage question on the real phone, then build M2 per PLAN section 11 (protocol helpers + Vitest → hub → laptop QR / phone `/pair` → Playwright two-context test → deploy → README "Pairing" section).
 
 ## 2026-12-16 · dev · M1 done: skeleton deployed and installed on the phone
 - **Done:** monorepo (`apps/web`, `apps/hub`, `packages/protocol`); Worker + SQLite Durable Object echo hub on `/ws?room=<id>`; PWA shows "Hub connected"; Vitest (protocol), typecheck, Playwright smoke test (installed Chrome). Live: https://myfileshare.myfileshare-hub.workers.dev (checked 200 + WS echo 115 ms; installed on the phone). Commits `335365d`, `5bf56fe`, `ca470fa`, all pushed.
