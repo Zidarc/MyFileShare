@@ -146,6 +146,11 @@ sequenceDiagram
 - **2026-12-16 (plan, M2):** No separate "prove the key" handshake. The room id is a SHA-256 of a 128-bit random key, so it can't be guessed; only Cloudflare ever sees it. Real secrecy comes from end-to-end encryption in M7.
 - **2026-12-16 (plan, M2):** The pairing key is stored in IndexedDB, not localStorage, because the M3 service worker must read it.
 - **2026-12-16 (plan, M2):** Presence is per device (random `deviceId`), not per role, so the M6 extension can sit next to the laptop tab.
+- **2026-12-16 (dev, M2):** Checked on the real phone: a key saved by the Chrome tab from the QR link is visible in the installed PWA, so the in-app "Scan QR" fallback is not needed.
+- **2026-12-16 (dev, M2):** A `/pair` link with a different key than the saved one asks "Replace pairing / Keep current" instead of overwriting silently (a link could otherwise redirect a device to someone else's room). Single-use links and a compare-codes step were skipped; revisit with M7 encryption.
+- **2026-12-16 (dev, M2):** `/pair` removes `#k=...` from the address bar on every path (saved, confirm, invalid), not only after saving.
+- **2026-12-16 (dev, M2):** The hub only sends to sockets that are still open (a closing socket throws on `send`), and only relays for sockets that said `hello`.
+- **2026-12-16 (dev, M2):** The laptop shows the QR whenever the phone is offline, so there is no stored "has paired before" flag. Unpair on a laptop makes a new key straight away; on a phone it returns to "Not paired yet".
 
 ## 11. Milestone specs
 
@@ -185,8 +190,3 @@ sequenceDiagram
 - README gets a short "Pairing" section.
 
 **Not in M2:** renaming devices, a device list or settings page, more than one phone, encryption (M7).
-- **2026-12-16 (dev, M2):** Checked on the real phone: a key saved by the Chrome tab from the QR link is visible in the installed PWA, so the in-app "Scan QR" fallback is not needed.
-- **2026-12-16 (dev, M2):** A `/pair` link with a different key than the saved one asks "Replace pairing / Keep current" instead of overwriting silently (a link could otherwise redirect a device to someone else's room). Single-use links and a compare-codes step were skipped; revisit with M7 encryption.
-- **2026-12-16 (dev, M2):** `/pair` removes `#k=...` from the address bar on every path (saved, confirm, invalid), not only after saving.
-- **2026-12-16 (dev, M2):** The hub only sends to sockets that are still open (a closing socket throws on `send`), and only relays for sockets that said `hello`.
-- **2026-12-16 (dev, M2):** The laptop shows the QR whenever the phone is offline, so there is no stored "has paired before" flag. Unpair on a laptop makes a new key straight away; on a phone it returns to "Not paired yet".
