@@ -104,7 +104,7 @@ sequenceDiagram
 - [x] **M0: Repo.** Private repo, MIT LICENSE, README, GitHub About + topics, this plan.
 - [x] **M1: Skeleton, deployed.** Monorepo; PWA installs on the phone (manifest + service worker); Worker + Durable Object echo WebSocket; deployed to `*.workers.dev`; README install/run section.
   *Demo:* "Add to Home screen" works; a page shows "hub connected". *Test:* Vitest on `protocol`, one Playwright smoke test.
-- [ ] **M2: Pairing.** QR on the laptop, scan on the phone, both show "Paired with Laptop/Phone" and online/offline dots.
+- [x] **M2: Pairing.** QR on the laptop, scan on the phone, both show "Paired with Laptop/Phone" and online/offline dots.
   *Demo:* pair, close and reopen both, still paired. **Full spec: section 11.**
 - [ ] **M3: Phone → laptop (the smallest version).** Share target in the manifest; service worker accepts the POST; chunked relay; laptop shows the item with Download.
   *Demo:* Gallery → Share → Desktop → photo on the laptop in under 3 s on Wi-Fi. Text and links too.
@@ -185,3 +185,8 @@ sequenceDiagram
 - README gets a short "Pairing" section.
 
 **Not in M2:** renaming devices, a device list or settings page, more than one phone, encryption (M7).
+- **2026-12-16 (dev, M2):** Checked on the real phone: a key saved by the Chrome tab from the QR link is visible in the installed PWA, so the in-app "Scan QR" fallback is not needed.
+- **2026-12-16 (dev, M2):** A `/pair` link with a different key than the saved one asks "Replace pairing / Keep current" instead of overwriting silently (a link could otherwise redirect a device to someone else's room). Single-use links and a compare-codes step were skipped; revisit with M7 encryption.
+- **2026-12-16 (dev, M2):** `/pair` removes `#k=...` from the address bar on every path (saved, confirm, invalid), not only after saving.
+- **2026-12-16 (dev, M2):** The hub only sends to sockets that are still open (a closing socket throws on `send`), and only relays for sockets that said `hello`.
+- **2026-12-16 (dev, M2):** The laptop shows the QR whenever the phone is offline, so there is no stored "has paired before" flag. Unpair on a laptop makes a new key straight away; on a phone it returns to "Not paired yet".
