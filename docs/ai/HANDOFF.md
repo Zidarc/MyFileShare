@@ -1,5 +1,11 @@
 # Handoff log (newest on top)
 
+## 2026-12-16 · plan · M3 (phone → laptop) fully specced, ready for dev
+- **Done:** PLAN section 11 "M3" has the spec: sequence diagram, `injectManifest` + `apps/web/src/sw.ts`, manifest `share_target`, IndexedDB v2 with an `outbox` store (shared `db.ts`), Worker fallback for `POST /share-target`, protocol (`file-start`/binary chunks/`file-end`/`ack`/`text`), `/send` page, laptop receive view, limits, a 7-step dev order and "done when". Also moved the M2 dev decisions into section 10. Commits `4d6d0a4`, `71c1903`.
+- **Decisions:** binary chunk frames (16-byte id + 4-byte index + ≤256 KB), not base64; the phone outbox holds items while the laptop is offline (no hub storage until M5); messages carry `to: Kind` so M5 reuses them; 100 MB/file, 10 files/share; items on the laptop are in memory only (history = M4).
+- **Open:** share-sheet label: default **MyFileShare**; the user may want `short_name` renamed (e.g. "Desktop"). WhatsApp/odd MIME types still untested on the real phone.
+- **Next:** dev should follow the M3 dev order in PLAN section 11, starting with the protocol messages + chunk codec + tests, and switch the service worker to `injectManifest` in its own commit with the M1/M2 e2e tests still passing.
+
 ## 2026-12-16 · dev · M2 (pairing) done, deployed and checked on the real phone
 - **Done:** QR pairing per PLAN section 11. `packages/protocol` (hello/presence, makeKey, roomIdFromKey, parsePairUrl + Vitest, 6 tests); `apps/hub` Room relays between sockets, per-device presence via `serializeAttachment`, max 4 sockets (1008), auto ping/pong, rooms must be 64-hex; `apps/web` laptop QR (`uqr`) + copy-link, `/pair` page, IndexedDB record (`pairing.ts`), `useHub.ts`, online dots, Unpair. Playwright: `e2e/hub.spec.ts` + `e2e/pairing.spec.ts` (5 pass; phone = `devices['Pixel 7']`). Live: https://myfileshare.myfileshare-hub.workers.dev. Last commit `f6af713`, all pushed.
 - **Decisions:** logged in PLAN section 10 (end). Chrome and the installed PWA share IndexedDB (checked on the phone), so no "Scan QR" fallback. Two security-review fixes: `/pair` asks before replacing a different key, and removes `#k=` from the URL on every path. Single-use links skipped (revisit with M7).
