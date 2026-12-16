@@ -54,7 +54,9 @@ export class Receiver {
     // No ack for an incomplete file: the sender reports that the transfer was not confirmed.
     if (t.got !== t.start.chunks || t.bytes !== t.start.size) return;
     const { name, mime, size } = t.start;
-    this.onItem({ id, kind: 'file', name, mime, size, blob: new Blob(t.parts, { type: mime }), at: Date.now() });
+    // The sender chooses `mime`, so the blob that gets a Download link is never typed with it: a text/html blob opened
+    // in a tab would run on this origin. Items.tsx types a separate preview blob, for allow-listed images only.
+    this.onItem({ id, kind: 'file', name, mime, size, blob: new Blob(t.parts, { type: 'application/octet-stream' }), at: Date.now() });
     this.ack(id);
   }
 

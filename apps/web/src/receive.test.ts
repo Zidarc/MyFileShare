@@ -30,6 +30,16 @@ test('puts a file back together, even if chunks arrive out of order, and acks it
   expect(new Uint8Array(await item.blob.arrayBuffer())).toEqual(bytes);
 });
 
+test('the downloadable blob ignores the sender-chosen MIME type', () => {
+  rx.handle(json({ ...start, mime: 'text/html' }));
+  rx.handle(chunk(0));
+  rx.handle(chunk(1));
+  rx.handle(json({ type: 'file-end', id }));
+  const item = items[0] as Extract<ReceivedItem, { kind: 'file' }>;
+  expect(item.mime).toBe('text/html'); // still shown to the user
+  expect(item.blob.type).toBe('application/octet-stream');
+});
+
 test('an incomplete file is dropped without an ack', () => {
   rx.handle(json(start));
   rx.handle(chunk(0));

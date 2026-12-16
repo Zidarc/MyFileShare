@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { buttonClass } from './ui';
 import type { ReceivedItem } from './receive';
 
@@ -40,13 +40,24 @@ function isWebUrl(line: string) {
 }
 
 function FileItem({ item }: { item: Extract<ReceivedItem, { kind: 'file' }> }) {
-  const url = useMemo(() => URL.createObjectURL(item.blob), [item.blob]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const [urls, setUrls] = useState<{ download: string; preview: string | null }>();
+  // Created in an effect (not useMemo) so React StrictMode's mount/unmount/mount in dev doesn't leave us with a revoked URL.
+  useEffect(() => {
+    const download = URL.createObjectURL(item.blob);
+    // Only an allow-listed image type is ever put on a blob the browser could render (the sender picks the MIME type).
+    const preview = IMAGE.test(item.mime) ? URL.createObjectURL(new Blob([item.blob], { type: item.mime })) : null;
+    setUrls({ download, preview });
+    return () => {
+      URL.revokeObjectURL(download);
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [item]);
+  if (!urls) return null;
   return (
     <div className="space-y-2">
-      {IMAGE.test(item.mime) && <img src={url} alt={item.name} className="max-h-48 rounded" />}
+      {urls.preview && <img src={urls.preview} alt={item.name} className="max-h-48 rounded" />}
       <p className="break-all">{item.name} <span className="text-slate-400 text-sm">({sizeLabel(item.size)})</span></p>
-      <a className={buttonClass + ' inline-block'} href={url} download={item.name}>Download</a>
+      <a className={buttonClass + ' inline-block'} href={urls.download} download={item.name}>Download</a>
     </div>
   );
 }
