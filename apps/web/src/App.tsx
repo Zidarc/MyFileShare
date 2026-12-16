@@ -1,22 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { makeKey, pairUrl, parsePairUrl } from '@myfileshare/protocol';
 import { renderSVG } from 'uqr';
+import { countOutbox } from './db';
 import { clearPairing, createPairing, deviceKind, loadPairing, type Pairing } from './pairing';
+import SendPage from './SendPage';
+import { buttonClass, Page } from './ui';
 import { useHub } from './useHub';
 
-const Page = ({ children }: { children: ReactNode }) => (
-  <main className="min-h-dvh grid place-items-center bg-slate-900 text-slate-100 p-6">
-    <div className="text-center space-y-4 max-w-sm">
-      <h1 className="text-3xl font-semibold">MyFileShare</h1>
-      {children}
-    </div>
-  </main>
-);
-
-const buttonClass = 'rounded-lg bg-slate-700 px-3 py-1.5 text-sm hover:bg-slate-600';
-
 export default function App() {
-  return location.pathname === '/pair' ? <PairPage /> : <Home />;
+  if (location.pathname === '/pair') return <PairPage />;
+  if (location.pathname === '/send') return <SendPage />;
+  return <Home />;
 }
 
 /** Opened from the QR code: saves the key from the link, then removes it from the address bar. */
@@ -80,6 +74,8 @@ function Paired({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void 
   const { connected, devices } = useHub(pairing);
   const peer = pairing.kind === 'phone' ? 'Laptop' : 'Phone';
   const peerOnline = devices.some((d) => d.kind !== pairing.kind);
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => void countOutbox().then(setWaiting), []);
 
   return (
     <Page>
@@ -89,6 +85,7 @@ function Paired({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void 
         <span className="sr-only">{peerOnline ? 'online' : 'offline'}</span>
       </p>
       <p className="text-sm text-slate-400">{connected ? 'Hub connected' : 'Connecting to hub…'}</p>
+      {waiting > 0 && <p><a className="underline text-slate-300" href="/send">{waiting} waiting to send</a></p>}
       {pairing.kind === 'laptop' && !peerOnline && <PairQr pairingKey={pairing.key} />}
       <button className={buttonClass} onClick={onUnpair}>Unpair</button>
     </Page>

@@ -32,3 +32,7 @@ export async function run<T>(store: 'kv' | 'outbox', mode: IDBTransactionMode, o
 }
 
 export const putOutbox = (item: OutboxItem) => run('outbox', 'readwrite', (s) => s.put(item));
+export const deleteOutbox = (id: string) => run('outbox', 'readwrite', (s) => s.delete(id));
+export const countOutbox = () => run('outbox', 'readonly', (s) => s.count());
+/** Waiting shares, oldest first. */
+export const listOutbox = async () => (await run<OutboxItem[]>('outbox', 'readonly', (s) => s.getAll())).sort((a, b) => a.createdAt - b.createdAt);
