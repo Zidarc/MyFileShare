@@ -24,6 +24,11 @@ self.addEventListener('fetch', (e) => {
 
 async function catchShare(request: Request): Promise<Response> {
   const to = (query: string) => Response.redirect(`${self.location.origin}/send?${query}`, 303);
+  // A web page on another site can POST a form here too. The OS share sheet has no web referrer (Android may use an
+  // android-app:// one), so refuse requests that come from a page on another origin.
+  // shortcut: a hostile page can hide its referrer (Sec-Fetch-Site is not visible to a service worker), so this only
+  // stops ordinary cross-site forms. The real fix is a confirm tap on /send before anything is delivered.
+  if (/^https?:/.test(request.referrer) && new URL(request.referrer).origin !== self.location.origin) return to('error=blocked');
   try {
     const form = await request.formData();
     const files = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);

@@ -142,3 +142,31 @@ test('a share POST is caught by the service worker and saved in the outbox', asy
   expect(res.status()).toBe(303);
   expect(res.headers().location).toMatch(/\/send\?error=retry$/);
 });
+
+test('a form on another site cannot push a share into the outbox', async ({ browser }) => {
+  const ctx = await browser.newContext(devices['Pixel 7']);
+  const page = await ctx.newPage();
+  await page.goto('/pair#k=nope');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined)); // worker is now installed for localhost:8787
+
+  // 127.0.0.1 and localhost are different sites, so this is a real cross-site form POST.
+  await page.goto('http://127.0.0.1:8787/pair#k=nope');
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<form id="evil" method="post" action="http://localhost:8787/share-target"><input name="text" value="click http://evil.example"></form>');
+    (document.getElementById('evil') as HTMLFormElement).submit();
+  });
+  await page.waitForURL(/localhost:8787\/send\?error=blocked$/);
+  await expect(page.getByRole('status')).toContainText('share sheet');
+
+  const saved = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const req = indexedDB.open('myfileshare', 2);
+        req.onsuccess = () => {
+          const count = req.result.transaction('outbox').objectStore('outbox').count();
+          count.onsuccess = () => resolve(count.result);
+        };
+      }),
+  );
+  expect(saved).toBe(0);
+});

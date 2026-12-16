@@ -11,6 +11,7 @@ const ERRORS: Record<string, string> = {
   'too-many': 'That is too many files. Share at most 10 at a time.',
   'too-big': 'One of those files is over 100 MB, which is too big for now.',
   failed: "Couldn't save that share. Please try again.",
+  blocked: "That didn't come from your phone's share sheet, so it was ignored.",
 };
 
 /** Where Android's share sheet lands: delivers whatever is waiting in the outbox to the paired laptop. */
