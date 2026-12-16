@@ -30,3 +30,5 @@ export async function run<T>(store: 'kv' | 'outbox', mode: IDBTransactionMode, o
     db.close();
   }
 }
+
+export const putOutbox = (item: OutboxItem) => run('outbox', 'readwrite', (s) => s.put(item));

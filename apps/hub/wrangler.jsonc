@@ -4,10 +4,11 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   // The Worker also serves the built PWA. /ws must reach the Worker even though the SPA fallback would match it.
+  // /share-target is normally caught by the service worker; this is the fallback for a share that arrives before it is running.
   "assets": {
     "directory": "../web/dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/ws"]
+    "run_worker_first": ["/ws", "/share-target"]
   },
   "durable_objects": {
     "bindings": [{ "name": "ROOM", "class_name": "Room" }]

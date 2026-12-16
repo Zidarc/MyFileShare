@@ -60,6 +60,8 @@ export class Room extends DurableObject<Env> {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // A share POST the service worker didn't catch (first launch right after install): ask the user to share again.
+    if (url.pathname === '/share-target') return Response.redirect(`${url.origin}/send?error=retry`, 303);
     if (url.pathname !== '/ws') return new Response('Not found', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     // The room is sha256(key) as 64 hex chars; reject anything else so nobody can make arbitrary objects.

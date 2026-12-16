@@ -93,3 +93,52 @@ test('a pairing saved by the old (version 1) database survives the upgrade', asy
   await page.goto('/');
   await expect(page.getByLabel('Pairing link')).toHaveValue(new RegExp(`#k=${key}$`)); // same key, not a new one
 });
+
+test('a share POST is caught by the service worker and saved in the outbox', async ({ browser, request }) => {
+  const ctx = await browser.newContext(devices['Pixel 7']);
+  const page = await ctx.newPage();
+  await page.goto('/pair#k=nope');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await page.reload(); // now controlled by the worker, like an installed app
+
+  // What Android does: submit a multipart form to /share-target.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<form id="share" method="post" action="/share-target" enctype="multipart/form-data"><input type="file" name="files" multiple><input name="text" value="hello"></form>',
+    );
+  });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('#share input[type=file]').setInputFiles({ name: 'pic.png', mimeType: 'image/png', buffer: png });
+  await page.locator('#share').evaluate((f: HTMLFormElement) => f.submit());
+  await page.waitForURL(/\/send\?id=[\w-]{36}$/);
+
+  const item = await page.evaluate(
+    () =>
+      new Promise<{ files: { name: string; size: number }[]; text: string }>((resolve) => {
+        const req = indexedDB.open('myfileshare', 2);
+        req.onsuccess = () => {
+          const all = req.result.transaction('outbox').objectStore('outbox').getAll();
+          all.onsuccess = () => {
+            const { files, text } = all.result[0]; // File objects can't leave the page, so read what we need here
+            resolve({ files: files.map((f: File) => ({ name: f.name, size: f.size })), text });
+          };
+        };
+      }),
+  );
+  expect(item.files.map((f) => [f.name, f.size])).toEqual([['pic.png', png.length]]);
+  expect(item.text).toBe('hello');
+
+  // More than 10 files in one share is refused, and nothing is saved.
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<form id="many" method="post" action="/share-target" enctype="multipart/form-data"><input type="file" name="files" multiple></form>');
+  });
+  await page.locator('#many input').setInputFiles(Array.from({ length: 11 }, (_, i) => ({ name: `f${i}.txt`, mimeType: 'text/plain', buffer: Buffer.from('x') })));
+  await page.locator('#many').evaluate((f: HTMLFormElement) => f.submit());
+  await page.waitForURL(/\/send\?error=too-many$/);
+
+  // Without a running service worker the Worker answers instead.
+  const res = await request.post('/share-target', { multipart: { text: 'x' }, maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  expect(res.headers().location).toMatch(/\/send\?error=retry$/);
+});
