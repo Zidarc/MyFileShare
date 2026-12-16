@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { makeKey, pairUrl, parsePairUrl } from '@myfileshare/protocol';
 import { renderSVG } from 'uqr';
 import { countOutbox } from './db';
 import { clearPairing, createPairing, deviceKind, loadPairing, type Pairing } from './pairing';
 import SendPage from './SendPage';
+import { Items } from './Items';
+import { Receiver, type ReceivedItem } from './receive';
 import { buttonClass, Page } from './ui';
-import { useHub } from './useHub';
+import { useHub, type Hub } from './useHub';
 
 export default function App() {
   if (location.pathname === '/pair') return <PairPage />;
@@ -71,7 +73,34 @@ function Home() {
 }
 
 function Paired({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void }) {
-  const { connected, devices } = useHub(pairing);
+  const [items, setItems] = useState<ReceivedItem[]>([]);
+  const [unseen, setUnseen] = useState(0);
+  const sendRef = useRef<Hub['send']>(undefined);
+  const receiver = useRef<Receiver>(undefined);
+  receiver.current ??= new Receiver(
+    pairing.kind,
+    (item) => {
+      setItems((prev) => [item, ...prev]);
+      if (document.hidden) setUnseen((n) => n + 1);
+    },
+    (id) => {
+      try {
+        sendRef.current?.(JSON.stringify({ type: 'ack', id }));
+      } catch (err) {
+        console.warn('Could not ack', id, err); // the sender will report that the transfer was not confirmed
+      }
+    },
+  );
+  const { connected, devices, send } = useHub(pairing, (data) => receiver.current?.handle(data));
+  sendRef.current = send;
+
+  // A background tab shows "(1) MyFileShare" until you come back to it.
+  useEffect(() => {
+    document.title = unseen > 0 ? `(${unseen}) MyFileShare` : 'MyFileShare';
+    const clear = () => document.hidden || setUnseen(0);
+    document.addEventListener('visibilitychange', clear);
+    return () => document.removeEventListener('visibilitychange', clear);
+  }, [unseen]);
   const peer = pairing.kind === 'phone' ? 'Laptop' : 'Phone';
   const peerOnline = devices.some((d) => d.kind !== pairing.kind);
   const [waiting, setWaiting] = useState(0);
@@ -87,6 +116,7 @@ function Paired({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void 
       <p className="text-sm text-slate-400">{connected ? 'Hub connected' : 'Connecting to hub…'}</p>
       {waiting > 0 && <p><a className="underline text-slate-300" href="/send">{waiting} waiting to send</a></p>}
       {pairing.kind === 'laptop' && !peerOnline && <PairQr pairingKey={pairing.key} />}
+      {items.length > 0 && <Items items={items} />}
       <button className={buttonClass} onClick={onUnpair}>Unpair</button>
     </Page>
   );
