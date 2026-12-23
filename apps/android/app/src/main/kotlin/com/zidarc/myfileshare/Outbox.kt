@@ -5,6 +5,7 @@ package com.zidarc.myfileshare
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants.ENOSPC
@@ -22,6 +23,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Locale
 import java.util.UUID
 
 /** Goes on when the screen that started it is gone. */
@@ -66,12 +69,21 @@ fun Context.open(file: Uri): Shared {
 
 /** What the other app calls it. Never trusted: it could contain a path. */
 private fun Context.nameOf(file: Uri): String {
-    val given = contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-    val name = safeName(given ?: file.lastPathSegment.orEmpty())
+    val type = contentResolver.getType(file)
+    val name = safeName(photoName(file, type) ?: about(file, OpenableColumns.DISPLAY_NAME) ?: file.lastPathSegment.orEmpty())
     if ('.' in name) return name
-    val extension = contentResolver.getType(file)?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType) ?: return name
+    val extension = type?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType) ?: return name
     return "$name.$extension" // without it, the laptop doesn't know how to open the file
 }
+
+/** Android's photo picker hides the real name behind a number. When it was taken says more. */
+private fun Context.photoName(file: Uri, type: String?): String? {
+    if (file.authority != MediaStore.AUTHORITY || !file.path.orEmpty().startsWith("/picker")) return null
+    val taken = about(file, MediaStore.MediaColumns.DATE_TAKEN)?.toLongOrNull() ?: return null
+    return (if (type?.startsWith("video/") == true) "Video " else "Photo ") + SimpleDateFormat("yyyy-MM-dd HH-mm-ss", Locale.ROOT).format(taken)
+}
+
+private fun Context.about(file: Uri, column: String) = contentResolver.query(file, arrayOf(column), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
 private val Context.outbox get() = File(filesDir, "outbox")
 
