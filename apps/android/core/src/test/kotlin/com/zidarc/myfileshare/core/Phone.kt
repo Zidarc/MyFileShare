@@ -1,7 +1,9 @@
 package com.zidarc.myfileshare.core
 
 import java.io.File
+import java.net.DatagramSocket
 import java.net.ServerSocket
+import java.net.SocketException
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -60,7 +62,12 @@ internal class Phone(
 }
 
 fun flip(bytes: ByteArray) = bytes.map { (it.toInt() xor 1).toByte() }.toByteArray()
-fun freePort() = ServerSocket(0).use { it.localPort }
+
+/** Free for UDP too: Windows keeps whole blocks of ports to itself, and they differ. */
+fun freePort() = generateSequence { ServerSocket(0).use { it.localPort } }.first { port ->
+    try { DatagramSocket(port).close().let { true } } catch (_: SocketException) { false }
+}
+
 fun noise(size: Int, seed: Int = 1) = Random(seed).nextBytes(size)
 
 /** Files bigger than this don't fit. */

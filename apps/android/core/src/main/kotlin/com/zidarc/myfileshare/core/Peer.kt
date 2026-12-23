@@ -120,6 +120,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
             slot.detach()
             if (slot.item.state == State.MOVING) slot.item = slot.item.copy(state = State.WAITING)
         }
+        slots.filter { it.told?.first === link }.forEach { it.told = null } // who knows whether they heard it
         clip?.let { if (it.link === link) it.link = null }
         link.end()
         engine.log("${link.kind} link closed")
@@ -159,7 +160,15 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     private fun onMessage(link: Link, m: JSONObject) {
         when (m.optString("t")) {
             "ping" -> return link.say("pong")
-            "pong" -> return run { link.pinged = false }
+            "pong" -> {
+                link.pong()
+                for (slot in slots.filter { slot -> slot.told?.let { (on, ping) -> on === link && ping <= link.pongs } == true }) {
+                    slot.told = null
+                    slot.item = slot.item.copy(offered = false) // they answer in order, so now they know
+                    engine.dirty()
+                }
+                return
+            }
             "bye" -> return engine.unpaired(this)
             "info" -> {
                 link.metered = m.optBoolean("metered")
@@ -212,9 +221,10 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
                 }
             }
             "want" -> if (slots.any { it.item.id == id && it.item.sent }) force(id)
-            "stop" -> slots.find { it.item.id == id && it.item.unfinished }?.let {
+            "stop" -> slots.find { it.item.id == id }?.let {
                 it.item = it.item.copy(offered = false) // they know
-                when (val why = m.optString("why")) {
+                engine.dirty()
+                if (it.item.unfinished) when (val why = m.optString("why")) {
                     "cancelled" -> drop(it, State.STOPPED)
                     "no space", "gone", "changed" -> fail(it, why)
                     else -> fail(it, "failed")
@@ -277,11 +287,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
             }
         }
         // Tell them about files we stopped while there was no link.
-        for (slot in slots.filter { it.item.sent && it.item.untold }) {
-            slot.item = slot.item.copy(offered = false)
-            link.say("stop", "id" to slot.item.id, "why" to (slot.item.why ?: "cancelled"))
-            engine.dirty()
-        }
+        for (slot in slots.filter { it.item.sent && it.item.untold && it.told == null }) tell(link, slot)
 
         var offered = slots.count { it.item.sent && it.item.text == null && it.link === link }
         for (slot in slots.filter { it.item.sent && it.item.unfinished && it.link !== link }) {
@@ -338,7 +344,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         val item = slot.item
         if (size < 0 || item.sent || item.size != size) return link.say("stop", "id" to id, "why" to "failed")
         if (item.state == State.DONE) return link.say("done", "id" to id)
-        if (!item.unfinished) return refuse(link, slot, "cancelled")
+        if (!item.unfinished) return tell(link, slot)
         slot.detach()
         val resume = m.optBoolean("resume")
         val part = try {
@@ -373,14 +379,14 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         engine.log("could not write: $error")
         val why = if (error is NoSpace || "ENOSPC" in error.message.orEmpty()) "no space" else "failed"
         fail(slot, why)
-        refuse(link, slot, why)
+        tell(link, slot)
     }
 
-    /** Tells them that we don't want it any more. */
-    private fun refuse(link: Link, slot: Slot, why: String) {
-        slot.item = slot.item.copy(offered = false)
-        engine.dirty()
-        link.say("stop", "id" to slot.item.id, "why" to why)
+    /** Tells them that it is over. The link may already be dead, so only their answer to the ping proves that they heard it. */
+    private fun tell(link: Link, slot: Slot) {
+        link.say("stop", "id" to slot.item.id, "why" to (slot.item.why ?: "cancelled"))
+        link.ping()
+        slot.told = link to link.pings
     }
 
     /** Every byte is here: give the file its real name. */
@@ -444,7 +450,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
 
     fun cancel(id: UUID) {
         val slot = slots.find { it.item.id == id && it.item.unfinished } ?: return
-        if (!slot.item.sent) slot.link?.let { refuse(it, slot, "cancelled") }
+        if (!slot.item.sent) slot.link?.let { tell(it, slot) }
         drop(slot, State.STOPPED) // the pump tells them if we were sending
     }
 

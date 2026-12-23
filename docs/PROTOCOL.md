@@ -27,8 +27,11 @@ Everything below is derived from the bytes of that string:
 - The relay speaks only text: `{"type":"peer","online":true|false}`. A socket gets it when it joins, and again every time the
   other role joins or leaves. **Every `online: true` starts a new session** (section 4).
 - Binary frames go to the other role unchanged. If it isn't there they are dropped.
-- Keepalive: the text `ping`, which the relay answers with `pong` without waking up. The laptop sends one every 60 s, the phone
-  every 4 minutes (radio use costs battery). Measured on 23 Dec 2026: the relay kept a silent connection open for 7 minutes.
+- Keepalive: the text `ping`, which the relay answers with `pong` without waking up. The laptop sends one every 60 s. The phone starts
+  with 4 minutes and goes up to 15 while the connection survives that (radio use costs battery). Measured on 23 Dec 2026: the relay kept
+  a silent connection open for 25 minutes.
+- No `pong` within 10 s means the connection is dead, unless something else arrived in the meantime: on slow internet the answer waits
+  behind the pieces of a file.
 
 ## 3. Wi-Fi link
 
@@ -76,7 +79,7 @@ Ids are UUIDs: text in JSON, 16 raw bytes in a chunk. Unknown messages and field
 | `info` | `name`, `os`, `app`, `metered`, `port`?, `ips`? | Who I am. First message, and again when something changes. `port` only from the phone. `ips`: my IPv4 addresses on local networks. |
 | `clip` | `id`, `text` | Automatic clipboard copy. Answer `done`. |
 | `text` | `id`, `text` | Text or a link sent on purpose. Answer `done`. |
-| `file` | `id`, `name`, `size`, `resume`?, `clip`?, `batch`?, `count`? | A file follows (section 6). `clip`: an automatic clipboard image. `batch` + `count`: files sent together. |
+| `file` | `id`, `name`, `size`, `resume`?, `clip`?, `batch`?, `count`? | A file follows (section 6). `clip`: an automatic clipboard image, sent only over Wi-Fi. `batch` + `count`: files sent together. |
 | `go` | `id`, `at` | Answer to a `file` with `resume`: continue from byte `at` |
 | `ack` | `id`, `at` | `at` bytes are safely written |
 | `done` | `id` | Have it, all of it |
@@ -104,6 +107,10 @@ Text is at most 200,000 characters.
 6. `name` is never used as a path. The receiver keeps what is after the last `/` or `\`, drops invisible direction characters,
    replaces characters Windows forbids with `_`, avoids reserved names (`CON`, `NUL`...) and cuts it to 200 bytes. The exact rule
    is the `names` list in the test vectors. A file that exists is never overwritten: the new one becomes `name (2).ext`.
+7. `stop` is followed by a `ping`, and only the `pong` proves that it was heard: the link may have died without anybody noticing. Until
+   then the item is remembered. On the next link the sender says `stop` again at once. The receiver waits until the file is offered again and
+   answers that with `stop`: said earlier, it could cross with the offer, and the file would look new.
+8. Copies that travel by themselves (`clip`) are dropped after 10 minutes, and as soon as something newer is copied.
 
 **Which link:** Wi-Fi if it is up, else the relay.
 

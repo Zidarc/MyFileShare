@@ -21,7 +21,13 @@ internal class Link(val kind: Kind, keys: Pair<Sealer, Opener>, private val out:
 
     /** They pay for their internet by the megabyte. */
     var metered = false
-    var pinged = false
+
+    /** Pings sent, and how many of them were answered. */
+    var pings = 0
+        private set
+    var pongs = 0
+        private set
+    val pinged get() = pings > pongs
 
     /** If nothing at all arrives until then, the link counts as dead. */
     var due: Long? = null
@@ -36,9 +42,11 @@ internal class Link(val kind: Kind, keys: Pair<Sealer, Opener>, private val out:
     fun end() = hangUp()
 
     fun ping() {
-        pinged = true
+        pings++
         say("ping")
     }
+
+    fun pong() { pongs = minOf(pongs + 1, pings) }
 }
 
 /** Whoever a link belongs to: a paired computer, or the pairing that is going on. */

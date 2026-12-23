@@ -63,10 +63,11 @@ mod platform {
         let _ = Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn();
     }
 
-    /// Whether there is an entry that starts us with the computer. If the user switched us off in the Task Manager, there still is.
+    /// Whether there is an entry that starts us with the computer, or the user switched it off in the Task Manager. Windows notes that
+    /// next to the entry, so it is still there when an update has removed the entry.
     pub fn in_autostart(app: &tauri::AppHandle) -> bool {
-        let entry = CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Run").and_then(|run| run.get_string(&app.package_info().name));
-        entry.is_ok()
+        let value = |key: &str| CURRENT_USER.open(format!(r"Software\Microsoft\Windows\CurrentVersion\{key}")).and_then(|k| k.get_value(&app.package_info().name));
+        value("Run").is_ok() || value(r"Explorer\StartupApproved\Run").is_ok_and(|note| note.first().is_some_and(|flags| flags % 2 == 1))
     }
 
     /// Windows refuses the whole notification because of one control character. A line break from Word is one.

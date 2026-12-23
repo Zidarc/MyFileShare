@@ -78,6 +78,9 @@ internal class Slot(var item: Item) {
     /** Sending: the next byte to send. */
     var next = 0L
 
+    /** We said on this link that it is over, and then sent this ping. */
+    var told: Pair<Link, Int>? = null
+
     fun detach() {
         source?.close()
         part?.close()

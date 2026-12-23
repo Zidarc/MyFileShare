@@ -130,6 +130,7 @@ class EngineTest {
         val laptop = Laptop(port)
         laptop.offer(UUID.randomUUID(), "huge.iso", DISK + 1)
         assertEquals("no space", laptop.hear().getString("why"))
+        assertEquals("ping", laptop.hear().getString("t"))
         assertEquals("no space", phone.event<Event.Failed>().item.why)
         laptop.offer(UUID.randomUUID(), "strange", -5)
         assertEquals("failed", laptop.hear().getString("why"))
@@ -214,6 +215,36 @@ class EngineTest {
         assertTrue(phone.downloads.list().isNullOrEmpty())
     }
 
+    @Test fun `cancelling on a connection that is already dead counts too`() = with(phone()) { phone ->
+        val computer = phone.now.computers[0].id
+        val theirs = UUID.randomUUID()
+        Laptop(port).run { // it says nothing more after this
+            offer(theirs, "theirs.mp4", 100)
+            chunk(theirs, 0, noise(50))
+        }
+        phone.until("half of it") { it.computers[0].items.single().moved == 50L }
+        phone.engine.send(computer, listOf(phone.outgoing("ours.mp4", noise(100))))
+        val ours = phone.until("ours on its way") { it.computers[0].items[0].run { sent && state == State.MOVING } }.computers[0].items[0].id
+        phone.engine.cancel(theirs)
+        phone.engine.cancel(ours)
+        phone.engine.clear(computer)
+        phone.until("an empty list") { it.computers[0].items.isEmpty() }
+        phone.until("the end of the link") { it.computers[0].link != Connection.WIFI }
+
+        val back = Laptop(port)
+        fun isTold(id: UUID) {
+            back.hear().let { assertEquals("stop" to id, it.getString("t") to it.uuid("id")) }
+            assertEquals("ping", back.hear().getString("t"))
+            back.say("pong")
+        }
+        isTold(ours)
+        back.offer(theirs, "theirs.mp4", 100, "resume" to true)
+        isTold(theirs)
+        // Now they know, so nothing about it has to stay on the disk.
+        val end = now() + 5_000
+        while (".mp4" in phone.state.readText()) assertTrue(now() < end, "still remembers it").also { Thread.sleep(10) }
+    }
+
     @Test fun `what was cancelled can be sent after all, if there is something left to send`() = with(phone()) { phone ->
         val computer = phone.now.computers[0].id
         phone.engine.send(computer, "changed my mind twice")
@@ -222,7 +253,7 @@ class EngineTest {
         val (file, text) = phone.until("both cancelled") { it.computers[0].items.all { item -> item.state == State.STOPPED } }.computers[0].items
         assertEquals(listOf(false, true), listOf(file.again, text.again)) // our copy of the file is deleted
         phone.engine.retry(file.id)
-        phone.engine.retry(text.id)
+        repeat(2) { phone.engine.retry(text.id) } // a double tap
         assertEquals("changed my mind twice", Laptop(port).hear().getString("text"))
         phone.until("each once") { it.computers[0].items.size == 2 }
     }

@@ -218,6 +218,13 @@ impl Device {
         timeout(PATIENCE, started).await.expect("a picture");
     }
 
+    /// Until nothing on its disk names this file any more.
+    async fn forgot(&self, name: &str) {
+        let saved = || std::fs::read_to_string(self.disk.dir.join("state.json")).unwrap_or_default();
+        let gone = async { while saved().contains(name) { sleep(Duration::from_millis(20)).await } };
+        timeout(PATIENCE, gone).await.unwrap_or_else(|_| panic!("{} still remembers {name}", self.disk.role.name()));
+    }
+
     async fn received(&mut self) -> Vec<Item> {
         self.event("item", |e| if let Event::Received(items) = e { Some(items) } else { None }).await
     }
@@ -428,6 +435,52 @@ async fn a_file_the_receiver_cancelled_while_apart_does_not_come_back() {
 }
 
 #[tokio::test]
+async fn cancelling_on_a_connection_that_is_already_dead_counts_too() {
+    for sender_cancels in [true, false] {
+        let relay = Relay::new().await;
+        let (laptop, phone) = paired(&relay, false).await;
+        laptop.engine.files(vec![laptop.file("film.mp4", &noise(30_000_000))]);
+        let id = phone.until("progress", |s| s.items.first().is_some_and(|i| i.moved > 0)).await.items[0].id;
+        relay.frozen.store(true, Relaxed); // nobody has noticed yet
+        let (who, other) = if sender_cancels { (&laptop, &phone) } else { (&phone, &laptop) };
+        who.engine.cancel(id);
+        who.engine.clear();
+        who.until("an empty list", |s| s.items.is_empty()).await;
+        sleep(Duration::from_millis(200)).await; // what it said is lost
+        relay.frozen.store(false, Relaxed);
+        relay.break_connections();
+        other.until("stopped", |s| s.items[0].state == State::Stopped).await;
+        assert!(phone.downloads().is_empty());
+        who.forgot("film.mp4").await;
+    }
+}
+
+#[tokio::test]
+async fn what_both_sides_gave_up_on_is_not_remembered_forever() {
+    let relay = Relay::new().await;
+    let (laptop, phone) = paired(&relay, false).await;
+    laptop.engine.files(vec![laptop.file("film.mp4", &noise(30_000_000))]);
+    let id = phone.until("progress", |s| s.items.first().is_some_and(|i| i.moved > 0)).await.items[0].id;
+    relay.down.store(true, Relaxed);
+    relay.break_connections();
+    for device in [&laptop, &phone] {
+        device.until("offline", |s| s.link == "offline").await;
+        device.engine.cancel(id);
+        device.engine.clear();
+    }
+    relay.down.store(false, Relaxed);
+    laptop.forgot("film.mp4").await;
+    phone.forgot("film.mp4").await;
+
+    // Nobody is left to tell.
+    laptop.engine.files(vec![laptop.file("other.mp4", &noise(30_000_000))]);
+    phone.until("progress", |s| s.items.first().is_some_and(|i| i.moved > 0)).await;
+    phone.engine.unpair();
+    phone.engine.clear();
+    phone.forgot("other.mp4").await;
+}
+
+#[tokio::test]
 async fn cancelled_and_sent_again_while_the_phone_is_away_arrives_once() {
     let relay = Relay::new().await;
     let (laptop, phone) = paired(&relay, false).await;
@@ -438,6 +491,7 @@ async fn cancelled_and_sent_again_while_the_phone_is_away_arrives_once() {
     let id = laptop.until("offline", |s| s.link == "offline").await.items[0].id;
     laptop.engine.cancel(id);
     laptop.engine.retry(id);
+    laptop.engine.retry(id); // a double click
     relay.down.store(false, Relaxed);
     phone.until("the new one here and the old one gone", |s| s.items.iter().map(|i| i.state).eq([State::Done, State::Stopped])).await;
     assert_eq!(phone.downloads(), ["huge.bin"]);

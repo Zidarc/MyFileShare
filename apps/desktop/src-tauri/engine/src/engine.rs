@@ -158,11 +158,13 @@ struct Slot {
     ready: bool,
     /// Sending: the next byte to send.
     next: u64,
+    /// We said that it is over, and then sent this ping.
+    told: Option<(LinkId, u32)>,
 }
 
 impl From<Item> for Slot {
     fn from(item: Item) -> Slot {
-        Slot { item, link: None, file: None, ready: false, next: 0 }
+        Slot { item, link: None, file: None, ready: false, next: 0, told: None }
     }
 }
 
@@ -311,7 +313,9 @@ struct Link {
     /// They proved they have the key: something they sealed opened.
     up: bool,
     peer: Info,
-    pinged: bool,
+    /// Pings sent, and how many of them were answered.
+    pings: u32,
+    pongs: u32,
     /// If nothing at all arrives until then, the link counts as dead.
     due: Option<Instant>,
 }
@@ -322,6 +326,10 @@ impl Link {
     }
     fn say(&mut self, msg: Msg) {
         self.send(&Plain::Msg(msg));
+    }
+    fn ping(&mut self) {
+        self.pings += 1;
+        self.say(Msg::Ping);
     }
 }
 
@@ -517,6 +525,9 @@ impl Engine {
                 slot.item.state = State::Waiting;
             }
         }
+        for slot in &mut self.slots {
+            slot.told.take_if(|(on, _)| *on == id); // who knows whether they heard it
+        }
         if let Some(clip) = &mut self.clip {
             clip.link = clip.link.filter(|l| *l != id);
         }
@@ -577,7 +588,7 @@ impl Engine {
                 if !wanted {
                     return None; // dropping `out` closes it
                 }
-                let mut open = Link { id: link, kind, sealer, out, up: false, peer: Info::default(), pinged: false, due: None };
+                let mut open = Link { id: link, kind, sealer, out, up: false, peer: Info::default(), pings: 0, pongs: 0, due: None };
                 open.say(Msg::Info(self.info()));
                 self.links.push(open);
             }
@@ -671,7 +682,15 @@ impl Engine {
                 (self.emit)(Event::Unpaired);
             }
             Msg::Ping => open.say(Msg::Pong),
-            Msg::Pong => open.pinged = false,
+            Msg::Pong => {
+                open.pongs = open.pings.min(open.pongs + 1);
+                let pongs = open.pongs;
+                for slot in self.slots.iter_mut().filter(|s| s.told.is_some_and(|(on, ping)| on == link && ping <= pongs)) {
+                    slot.told = None;
+                    slot.item.offered = false; // they answer in order, so now they know
+                    self.dirty = true;
+                }
+            }
             Msg::Pair { .. } | Msg::Paired { .. } => {}
         }
     }
@@ -705,10 +724,7 @@ impl Engine {
         if kind == Kind::Relay && self.config.role == Role::Laptop {
             // They just (re)connected, maybe from another network. Is the direct link still good, or possible now?
             match self.links.iter_mut().find(|l| l.kind == Kind::Wifi && l.up) {
-                Some(wifi) => {
-                    wifi.pinged = true;
-                    wifi.say(Msg::Ping);
-                }
+                Some(wifi) => wifi.ping(),
                 None => self.look_on_wifi(),
             }
         }
@@ -794,6 +810,7 @@ impl Engine {
         for id in self.slots.iter().filter(|s| s.item.unfinished()).map(|s| s.item.id).collect::<Vec<_>>() {
             self.drop_item(id, State::Stopped, None);
         }
+        self.slots.iter_mut().for_each(|s| s.item.offered = false); // nobody is left to tell
         self.dirty = true;
         self.changed = true;
     }
@@ -877,12 +894,9 @@ impl Engine {
 
         // Tell them about files we stopped while there was no link.
         for i in 0..self.slots.len() {
-            let item = &mut self.slots[i].item;
-            if item.sent && item.untold() {
-                item.offered = false;
-                let msg = Msg::Stop { id: item.id, why: item.why.unwrap_or(Why::Cancelled) };
-                self.say(link, msg);
-                self.dirty = true;
+            let slot = &self.slots[i];
+            if slot.item.sent && slot.item.untold() && slot.told.is_none() {
+                self.tell(link, slot.item.id, slot.item.why.unwrap_or(Why::Cancelled));
             }
         }
 
@@ -959,8 +973,12 @@ impl Engine {
     }
 
     fn on_stop(&mut self, id: Uuid, why: Why) {
-        let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id && s.item.unfinished()) else { return };
+        let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id) else { return };
         slot.item.offered = false; // they know
+        self.dirty = true;
+        if !slot.item.unfinished() {
+            return;
+        }
         if why == Why::Cancelled {
             self.drop_item(id, State::Stopped, None);
         } else {
@@ -1028,9 +1046,8 @@ impl Engine {
             _ if slot.item.sent || slot.item.size != offer.size => return self.say(link, Msg::Stop { id, why: Why::Failed }),
             State::Done => return self.say(link, Msg::Done { id }),
             State::Stopped | State::Failed => {
-                slot.item.offered = false; // now they know
-                self.dirty = true;
-                return self.say(link, Msg::Stop { id, why: Why::Cancelled });
+                let why = slot.item.why.unwrap_or(Why::Cancelled);
+                return self.tell(link, id, why);
             }
             State::Waiting | State::Moving => {}
         }
@@ -1077,13 +1094,16 @@ impl Engine {
         self.log(format!("could not write: {error}"));
         let why = if error.kind() == io::ErrorKind::StorageFull { Why::NoSpace } else { Why::Failed };
         self.fail(id, why);
-        self.refuse(link, id, why);
+        self.tell(link, id, why);
     }
 
-    /// Tells them that we don't want it any more.
-    fn refuse(&mut self, link: LinkId, id: Uuid, why: Why) {
-        self.slots.iter_mut().filter(|s| s.item.id == id).for_each(|s| s.item.offered = false);
-        self.say(link, Msg::Stop { id, why });
+    /// Tells them that it is over. The link may already be dead, so only their answer to the ping proves that they heard it.
+    fn tell(&mut self, link: LinkId, id: Uuid, why: Why) {
+        let Some(open) = self.link(link) else { return };
+        open.say(Msg::Stop { id, why });
+        open.ping();
+        let told = Some((link, open.pings));
+        self.slots.iter_mut().filter(|s| s.item.id == id).for_each(|s| s.told = told);
     }
 
     /// Every byte is here: give the file its real name.
@@ -1165,12 +1185,12 @@ impl Engine {
             Cmd::Cancel(id) => {
                 let Some(slot) = self.slots.iter().find(|s| s.item.id == id && s.item.unfinished()) else { return };
                 if let (false, Some(link)) = (slot.item.sent, slot.link) {
-                    self.refuse(link, id, Why::Cancelled);
+                    self.tell(link, id, Why::Cancelled);
                 }
                 self.drop_item(id, State::Stopped, None); // the pump tells them if we were sending
             }
             Cmd::Retry(id) => {
-                if let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id && s.item.sent && !s.item.unfinished()) {
+                if let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id && s.item.sent && !s.item.unfinished() && !s.item.gone) {
                     slot.item.gone = true;
                     match (slot.item.text.clone(), slot.item.path.clone()) {
                         (Some(text), _) => self.on_command(Cmd::Text(text)),
@@ -1195,10 +1215,7 @@ impl Engine {
             Cmd::Nudge => {
                 self.nudge.send_replace(());
                 // Ask the phone itself, on every link: the relay may not know yet that it is gone.
-                for link in self.links.iter_mut().filter(|l| l.up && l.kind != Kind::Code) {
-                    link.pinged = true;
-                    link.say(Msg::Ping);
-                }
+                self.links.iter_mut().filter(|l| l.up && l.kind != Kind::Code).for_each(Link::ping);
                 self.look_on_wifi();
             }
             Cmd::Downloads(folder) => self.config.downloads = folder,
@@ -1271,8 +1288,8 @@ impl Engine {
             } else {
                 // They were sending us something and went quiet. That may be fine, so ask.
                 let link = &mut self.links[at];
-                (link.pinged, link.due) = (true, None);
-                link.say(Msg::Ping);
+                link.due = None;
+                link.ping();
             }
         }
         if self.wifi.is_none() && self.wifi_at.is_some_and(|at| at <= now) {
@@ -1305,7 +1322,7 @@ impl Engine {
     /// Whether an answer from them is due on this link.
     fn owes_us(&self, link: &Link) -> bool {
         !link.up
-            || link.pinged
+            || link.pings > link.pongs
             || self.clip.as_ref().is_some_and(|c| c.link == Some(link.id))
             || self.slots.iter().any(|s| s.item.sent && s.link == Some(link.id))
     }

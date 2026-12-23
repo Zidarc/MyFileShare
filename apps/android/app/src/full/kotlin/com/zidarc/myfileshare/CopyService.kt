@@ -24,7 +24,7 @@ class CopyService : AccessibilityService() {
     private val giveUp = Runnable { close(); again() }
     private var window: View? = null
     private var tries = 0
-    private var last = 0L
+    @Volatile private var last = 0L
 
     override fun onServiceConnected() = Diary.note("automatic copying is on")
     override fun onInterrupt() {}
@@ -100,7 +100,8 @@ class CopyService : AccessibilityService() {
         val picture = copied.files.singleOrNull()?.takeIf { contentResolver.getType(it)?.startsWith("image/") == true }
         if (picture != null) thread {
             try {
-                app.engine.copied(app.toOutbox(app.open(picture)))
+                val copy = app.toOutbox(app.open(picture))
+                if (copied.time == last) app.engine.copied(copy) else copy.delete() // that took long, and something newer was copied
             } catch (e: IOException) {
                 Diary.note("could not read the copied picture: ${e.javaClass.simpleName}")
             }
