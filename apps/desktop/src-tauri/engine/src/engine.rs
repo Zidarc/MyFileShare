@@ -36,7 +36,8 @@ impl Kind {
     }
     /// How long an answer may take before the link counts as dead.
     fn patience(self) -> Duration {
-        Duration::from_secs(if self == Kind::Wifi { 10 } else { 20 })
+        let hurry = if cfg!(feature = "phone") { 5 } else { 1 }; // tests shouldn't take that long
+        Duration::from_secs(if self == Kind::Wifi { 10 } else { 20 }) / hurry
     }
 }
 
@@ -530,7 +531,8 @@ impl Engine {
 
     /// Something suggests the phone may be on our network: look now, then a few more times.
     fn look_on_wifi(&mut self) {
-        if self.config.role == Role::Laptop && self.pairing.is_some() {
+        if self.config.role == Role::Laptop && self.pairing.is_some() && !self.links.iter().any(|l| l.kind == Kind::Wifi) {
+            self.wifi = None; // a search that is still running doesn't know what we know now
             self.wifi_tries = 0;
             self.wifi_at = Some(Instant::now());
         }

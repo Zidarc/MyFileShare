@@ -21,6 +21,8 @@ struct Relay {
     bytes: Arc<AtomicU64>,
     /// Pretend the internet is gone.
     down: Arc<AtomicBool>,
+    /// Pretend it still works but swallow everything, like a dead connection nobody has noticed.
+    frozen: Arc<AtomicBool>,
 }
 
 type Sockets = Arc<Mutex<HashMap<(String, &'static str), (u64, mpsc::UnboundedSender<Message>)>>>;
@@ -33,6 +35,7 @@ impl Relay {
             cut: broadcast::channel(8).0,
             bytes: Arc::default(),
             down: Arc::default(),
+            frozen: Arc::default(),
         };
         let (me, sockets) = (relay.clone(), Sockets::default());
         tokio::spawn(async move {
@@ -79,6 +82,7 @@ impl Relay {
                 },
                 message = ws.next() => match message {
                     Some(Ok(Message::Text(text))) if text.as_str() == "ping" => { let _ = ws.send(Message::text("pong")).await; }
+                    Some(Ok(Message::Binary(_))) if self.frozen.load(Relaxed) => {}
                     Some(Ok(message @ Message::Binary(_))) => {
                         self.bytes.fetch_add(message.len() as u64, Relaxed);
                         if let Some((_, there)) = sockets.lock().unwrap().get(&(room.clone(), other)) { let _ = there.send(message); }
@@ -323,6 +327,18 @@ async fn works_without_internet_and_moves_to_the_internet_when_wifi_goes() {
     let mut phone = phone.switch_on();
     let got = phone.received().await.remove(0);
     same(got.path.as_deref().unwrap(), &big);
+}
+
+#[tokio::test]
+async fn a_connection_that_dies_silently_is_noticed_and_replaced() {
+    let relay = Relay::new().await;
+    let (laptop, mut phone) = paired(&relay, false).await;
+    relay.frozen.store(true, Relaxed);
+    laptop.engine.text("hello?".into());
+    laptop.until("it gave up on the link", |s| s.link != "internet").await;
+    relay.frozen.store(false, Relaxed);
+    assert_eq!(phone.received().await[0].text.as_deref(), Some("hello?"));
+    laptop.until("sent", |s| s.items[0].state == State::Done).await;
 }
 
 #[tokio::test]
