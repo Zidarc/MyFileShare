@@ -77,6 +77,9 @@ impl Relay {
     async fn talk(&mut self, mut socket: Socket) -> bool {
         let mut session: Option<(Session, Outgoing)> = None;
         let mut nonce = proto::random();
+        // Their nonces we already combined with ours. The same two again would give the same keys again, and AES-GCM is broken
+        // the moment a key and a counter repeat. A relay that turned bad could try that by replaying an old hello.
+        let mut met: Vec<[u8; 16]> = vec![];
         let mut ping_at = Instant::now() + PING_EVERY;
         let mut pong_by: Option<Instant> = None;
         loop {
@@ -89,6 +92,7 @@ impl Relay {
                             (Some("peer"), Some(true)) => {
                                 session = None;
                                 nonce = proto::random();
+                                met.clear();
                                 socket.send(Message::Binary(Hello::frame(&nonce, None).into())).await
                             }
                             (Some("peer"), _) => { session = None; Ok(()) }
@@ -98,7 +102,12 @@ impl Relay {
                     Some(Ok(Message::Binary(frame))) => {
                         if let Some(hello) = Hello::parse(&frame) {
                             match hello.nonce() {
+                                Some(theirs) if met.contains(&theirs) => {}
                                 Some(theirs) if hello.v == proto::VERSION => {
+                                    if met.len() == 16 {
+                                        return false; // nobody restarts that often without a new "peer online"
+                                    }
+                                    met.push(theirs);
                                     // Close the old session before the new one opens, so the engine hears it in that order.
                                     drop(session.take());
                                     session = Some(Session::open(self.kind, proto::session(&self.key, self.role, &nonce, &theirs), &self.to));

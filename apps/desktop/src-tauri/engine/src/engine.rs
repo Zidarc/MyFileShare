@@ -25,6 +25,8 @@ const CLIP_LIFE: Duration = Duration::from_secs(10 * 60);
 /// Progress is shown at most this often.
 const SHOW_EVERY: Duration = Duration::from_millis(150);
 const WIFI_TRIES: u32 = 4;
+/// A code nobody scanned is replaced after this long, so a photo of the screen doesn't stay useful.
+const CODE_LIFE: Duration = Duration::from_secs(10 * 60);
 
 impl Kind {
     fn chunk(self) -> usize {
@@ -332,6 +334,9 @@ struct Code {
     joining: Option<String>,
     #[cfg_attr(not(feature = "phone"), allow(dead_code))]
     exchange: Option<Exchange>,
+    /// It paired a phone. It only stays so the answer still gets out, and pairs nobody else.
+    used: bool,
+    until: Instant,
     _relay: Task,
 }
 
@@ -666,9 +671,7 @@ impl Engine {
             return;
         }
         // The new key works, so the code has done its job.
-        if self.code.take().is_some() {
-            self.links.retain(|l| l.kind != Kind::Code);
-        }
+        self.drop_code();
         self.outdated = false;
         let Some(pairing) = &mut self.pairing else { return };
         let addresses: Vec<_> = info.port.map(|port| info.ips.iter().take(8).map(|ip| SocketAddrV4::new(*ip, port)).collect()).unwrap_or_default();
@@ -694,20 +697,33 @@ impl Engine {
     // --- Pairing ---
 
     fn show_code(&mut self) {
-        if self.code.is_none() {
-            let (key, hub) = (proto::new_qr_key(), self.config.hub.clone());
-            let relay = self.relay_task(&hub, &key, Kind::Code);
-            self.code = Some(Code { key, hub, joining: None, exchange: None, _relay: relay });
-            self.changed = true;
+        // While a phone is paired there is no code: what waits for that phone must never end up on another one.
+        if self.pairing.is_none() && self.code.is_none() {
+            self.new_code(self.config.hub.clone(), proto::new_qr_key());
         }
+    }
+
+    fn new_code(&mut self, hub: String, key: String) {
+        self.drop_code();
+        let relay = self.relay_task(&hub, &key, Kind::Code);
+        self.code = Some(Code { key, hub, joining: None, exchange: None, used: false, until: Instant::now() + CODE_LIFE, _relay: relay });
+        self.changed = true;
+    }
+
+    fn drop_code(&mut self) {
+        self.code = None;
+        self.links.retain(|l| l.kind != Kind::Code);
+        self.changed = true;
     }
 
     /// The phone's user confirmed. Work out the permanent key, store it, then answer.
     fn on_pair(&mut self, link: LinkId, theirs: &str) {
-        let Some(code) = &self.code else { return };
+        let Some(code) = self.code.as_mut().filter(|code| !code.used) else { return };
         let exchange = Exchange::new();
         let public = exchange.public.clone();
         let Some(key) = exchange.finish(&code.key, theirs) else { return };
+        code.used = true;
+        code.until = Instant::now() + Duration::from_secs(30);
         let (hub, name) = (code.hub.clone(), code.joining.clone().unwrap_or_default());
         self.adopt(Pairing { key, hub, name, addresses: vec![] });
         self.say(link, Msg::Paired { r#pub: public });
@@ -752,7 +768,7 @@ impl Engine {
 
     fn forget(&mut self) {
         self.pairing = None;
-        self.code = None;
+        self.drop_code();
         self.clip = None;
         self.disconnect();
         for id in self.slots.iter().filter(|s| s.item.unfinished()).map(|s| s.item.id).collect::<Vec<_>>() {
@@ -765,8 +781,7 @@ impl Engine {
     #[cfg(feature = "phone")]
     fn scan(&mut self, url: &str) {
         let (hub, key) = proto::parse_pair_url(url).expect("a pairing link");
-        let relay = self.relay_task(&hub, &key, Kind::Code);
-        self.code = Some(Code { key, hub, joining: None, exchange: None, _relay: relay });
+        self.new_code(hub, key);
     }
 
     #[cfg(feature = "phone")]
@@ -1128,12 +1143,9 @@ impl Engine {
             }
             Cmd::ShowCode => self.show_code(),
             Cmd::HideCode => {
-                // Right after pairing the phone may still need it. It goes away by itself when the phone is connected.
-                if self.pairing.is_none() {
-                    self.code = None;
-                    self.links.retain(|l| l.kind != Kind::Code);
-                    self.changed = true;
-                }
+                if !self.code.as_ref().is_some_and(|code| code.used) {
+                    self.drop_code();
+                } // else our answer may still be on its way, and it goes away by itself
             }
             Cmd::Unpair => self.unpair(),
             Cmd::Nudge => {
@@ -1168,7 +1180,7 @@ impl Engine {
                 None if self.online => "away",
                 None => "offline",
             },
-            code: self.code.as_ref().map(|c| format!("{}/pair#k={}", c.hub, c.key)),
+            code: self.code.as_ref().filter(|c| !c.used).map(|c| format!("{}/pair#k={}", c.hub, c.key)),
             joining: self.code.as_ref().and_then(|c| c.joining.clone()),
             metered: best.is_some_and(|l| l.kind == Kind::Relay && l.peer.metered),
             outdated: self.outdated,
@@ -1182,7 +1194,7 @@ impl Engine {
         let links = self.links.iter().filter_map(|l| l.due);
         let shown = self.changed.then_some(self.shown + SHOW_EVERY);
         let wifi = self.wifi_at.filter(|_| self.wifi.is_none());
-        links.chain(shown).chain(wifi).chain(self.batches.values().copied()).min()
+        links.chain(shown).chain(wifi).chain(self.code.as_ref().map(|c| c.until)).chain(self.batches.values().copied()).min()
     }
 
     fn on_time(&mut self) {
@@ -1205,6 +1217,15 @@ impl Engine {
             }
         }
         self.clip.take_if(|clip| clip.since.elapsed() > CLIP_LIFE);
+        if let Some(code) = self.code.as_mut().filter(|code| code.until <= now) {
+            if code.joining.is_some() && !code.used {
+                code.until = now + Duration::from_secs(60); // its user is being asked right now
+            } else if self.pairing.is_some() {
+                self.drop_code();
+            } else {
+                self.new_code(self.config.hub.clone(), proto::new_qr_key());
+            }
+        }
     }
 
     /// After every step: note who owes us an answer, save, and tell the window.

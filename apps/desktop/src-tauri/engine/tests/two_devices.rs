@@ -21,6 +21,10 @@ struct Relay {
     bytes: Arc<AtomicU64>,
     /// Pretend the internet is gone.
     down: Arc<AtomicBool>,
+    /// Send every frame that sets up a session twice, like a relay that turned bad.
+    replay: Arc<AtomicBool>,
+    /// Every sealed frame it passed on.
+    seen: Arc<Mutex<Vec<Vec<u8>>>>,
     /// Pretend it still works but swallow everything, like a dead connection nobody has noticed.
     frozen: Arc<AtomicBool>,
 }
@@ -36,6 +40,8 @@ impl Relay {
             bytes: Arc::default(),
             down: Arc::default(),
             frozen: Arc::default(),
+            replay: Arc::default(),
+            seen: Arc::default(),
         };
         let (me, sockets) = (relay.clone(), Sockets::default());
         tokio::spawn(async move {
@@ -83,9 +89,13 @@ impl Relay {
                 message = ws.next() => match message {
                     Some(Ok(Message::Text(text))) if text.as_str() == "ping" => { let _ = ws.send(Message::text("pong")).await; }
                     Some(Ok(Message::Binary(_))) if self.frozen.load(Relaxed) => {}
-                    Some(Ok(message @ Message::Binary(_))) => {
-                        self.bytes.fetch_add(message.len() as u64, Relaxed);
-                        if let Some((_, there)) = sockets.lock().unwrap().get(&(room.clone(), other)) { let _ = there.send(message); }
+                    Some(Ok(Message::Binary(frame))) => {
+                        self.bytes.fetch_add(frame.len() as u64, Relaxed);
+                        let twice = self.replay.load(Relaxed) && frame[0] == 0;
+                        if frame[0] == 1 && frame.len() < 1000 { self.seen.lock().unwrap().push(frame.to_vec()); }
+                        if let Some((_, there)) = sockets.lock().unwrap().get(&(room.clone(), other)) {
+                            for _ in 0..1 + twice as u8 { let _ = there.send(Message::Binary(frame.clone())); }
+                        }
                     }
                     Some(Ok(_)) => {}
                     _ => break,
@@ -391,6 +401,21 @@ async fn a_code_works_once_and_unpairing_reaches_the_other_side() {
     phone.event("unpaired", |e| matches!(e, Event::Unpaired).then_some(())).await;
     assert_eq!(phone.engine.snapshot().await.unwrap().phone, None);
     assert_eq!(laptop.engine.snapshot().await.unwrap().phone, None);
+}
+
+#[tokio::test]
+async fn a_replayed_hello_does_not_make_the_same_keys_again() {
+    let relay = Relay::new().await;
+    relay.replay.store(true, Relaxed);
+    let (laptop, mut phone) = paired(&relay, false).await;
+    laptop.engine.text("still works".into());
+    assert_eq!(phone.received().await[0].text.as_deref(), Some("still works"));
+    // With the same key and counter, the same first message would become the same bytes again.
+    let mut frames = relay.seen.lock().unwrap().clone();
+    let all = frames.len();
+    frames.sort();
+    frames.dedup();
+    assert_eq!(frames.len(), all, "a sealed frame was sent twice");
 }
 
 #[tokio::test]

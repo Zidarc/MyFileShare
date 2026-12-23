@@ -57,6 +57,8 @@ app is too old: no session, tell the user.
 **Sealed frame:** `0x01 + tag(4) + AES-256-GCM(direction key, nonce = 0x00000000 + counter(8), plaintext)`, 16-byte GCM tag at the
 end, no associated data. The counter starts at 0 in each direction and goes up by one per frame; it is not sent.
 
+- **Never derive keys twice from the same two nonces.** Ignore a hello whose nonce was already combined with our current one: AES-GCM
+  is broken as soon as a key and a counter repeat, and a relay that turned bad could replay an old hello to cause exactly that.
 - A frame with another `tag` is left over from an older session: ignore it.
 - A frame with the right `tag` that doesn't open: close the link.
 - The session is **up** when the first sealed frame from the other side opens. Each side's first sealed message is `info`.
@@ -116,4 +118,5 @@ relay → close the link and use the other one.
    `b64(HKDF-SHA256(ikm = shared secret, salt = QR key, info = "mfs1 pair", length = 32))`.
    So a QR code that leaks later (a photo, the browser history) is useless, even to someone who recorded the pairing.
 4. The laptop stores the permanent key before it answers, and connects with it too. The phone stores it and switches over. When
-   the new session is up, the laptop forgets the QR key. If anything breaks in between, the code on the screen still works.
+   the new session is up, the laptop forgets the QR key. A code pairs one phone, is replaced after 10 minutes, and stops working when
+   the window is closed. While a phone is paired there is no code.
