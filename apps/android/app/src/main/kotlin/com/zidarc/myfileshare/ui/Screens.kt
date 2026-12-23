@@ -33,7 +33,6 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.zidarc.myfileshare.app
-import com.zidarc.myfileshare.core.Invitation
 import com.zidarc.myfileshare.core.Joining
 import com.zidarc.myfileshare.tryScreens
 
@@ -76,7 +75,7 @@ import com.zidarc.myfileshare.tryScreens
 fun Context.scan(problem: (String) -> Unit) {
     val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
     GmsBarcodeScanning.getClient(this, options).startScan()
-        .addOnSuccessListener { code -> code.rawValue?.let(Invitation::parse)?.let(app.engine::invited) ?: problem("That was another code. Scan the one MyFileShare shows on your laptop.") }
+        .addOnSuccessListener { code -> if (!app.join(code.rawValue.orEmpty())) problem("That was another code. Scan the one MyFileShare shows on your laptop.") }
         .addOnFailureListener { problem("The scanner isn't ready on this phone. Open the camera, point it at the code on your laptop and tap the link.") }
 }
 
@@ -91,7 +90,7 @@ fun Context.scan(problem: (String) -> Unit) {
     }
     when (joining.step) {
         Joining.Step.LOOKING -> Message("Looking for your laptop", "This takes a moment.") { Button("Cancel", Modifier.fillMaxWidth(), Look.QUIET) { engine.dismiss() } }
-        Joining.Step.ASK -> Message("Connect to $laptop?", "Then the two can send each other files, and what you copy on one can be pasted on the other.") {
+        Joining.Step.ASK -> Message("Connect to $laptop?", "Your laptop now says that ${context.app.name} found it. If it doesn't, this code is somebody else's, so tap Cancel.\n\nOnce connected, the two can send each other files, and what you copy on one can be pasted on the other.") {
             Button("Connect", Modifier.fillMaxWidth(), Look.PRIMARY) { engine.accept() }
             Button("Cancel", Modifier.fillMaxWidth(), Look.QUIET) { engine.dismiss() }
         }

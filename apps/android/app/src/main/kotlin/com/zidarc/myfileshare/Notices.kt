@@ -51,7 +51,7 @@ class Notices(private val app: App) {
         val moving = snapshot?.computers?.firstOrNull()?.let { rows(it.items) }?.find { it.state == com.zidarc.myfileshare.core.State.MOVING }
         return notice(LINK, title ?: "Connecting", text.orEmpty()).setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE).setContentIntent(opens())
-            .addAction(0, "Send what I copied", screen(Intent(app, SendActivity::class.java).setAction(SEND_COPIED)))
+            .addAction(0, "Send what I copied", screen(Intent(app, SendCopiedActivity::class.java)))
             .apply { if (moving != null) setProgress(100, (moving.progress * 100).toInt(), false) }.build()
     }
 

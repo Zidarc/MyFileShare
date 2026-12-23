@@ -22,7 +22,7 @@ class CopiedTile : TileService() {
 
     @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") // the new way only exists since Android 14
     private fun send() {
-        val intent = Intent(this, SendActivity::class.java).setAction(SEND_COPIED).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, SendCopiedActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)) else startActivityAndCollapse(intent)
     }
 }

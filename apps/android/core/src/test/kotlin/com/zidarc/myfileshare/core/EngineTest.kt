@@ -211,6 +211,11 @@ class EngineTest {
         phone.restarted().until("the computer again") { it.computers.size == 1 }.also { phone.engine.stop() }
     }
 
+    @Test fun `a computer can only name addresses of a home network`() {
+        val said = JSONArray(listOf("192.168.1.37", "8.8.8.8", "127.0.0.1", "router.local", "10.0.0.5", "300.1.1.1", ""))
+        assertEquals(listOf("192.168.1.37", "10.0.0.5"), privateAddresses(said).map { it.hostAddress })
+    }
+
     @Test fun `the pause between checks grows while it works and shrinks when a connection died`() {
         var now = 0L
         val rest = Rest { now }

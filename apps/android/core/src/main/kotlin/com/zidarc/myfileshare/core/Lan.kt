@@ -1,5 +1,6 @@
 package com.zidarc.myfileshare.core
 
+import org.json.JSONArray
 import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -8,16 +9,19 @@ import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.UnknownHostException
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
 private const val MAX_HELLO = 1024
 private const val HELLO_WITHIN = 5_000L
 private const val MAX_STRANGERS = 16
+private val KNOCK = "MFS.".toByteArray()
 
 /** Waits for the computer on the same Wi-Fi. It dials and we listen, because Windows blocks incoming connections. */
 internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
@@ -49,6 +53,14 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
     override fun close() {
         tcp.close()
         udp?.close()
+    }
+
+    /**
+     * Sends a packet to a computer that is about to look for us. Some phones and routers swallow broadcasts, and with them the
+     * computer's question which hardware address belongs to our IP address. It learns that from us, whatever the packet says.
+     */
+    fun knock(addresses: List<InetAddress>) = addresses.forEach {
+        try { udp?.send(DatagramPacket(KNOCK, KNOCK.size, it, 47530)) } catch (_: IOException) {} // not on our network
     }
 
     private fun serve(socket: Socket) {
@@ -112,7 +124,6 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
             }
         }
     }
-
 }
 
 /** Our addresses that a computer on the same network could dial. */
@@ -123,6 +134,11 @@ fun localAddresses(): List<String> = try {
 } catch (_: SocketException) {
     emptyList()
 }
+
+/** Reads what a computer says about itself. Only addresses of a home network: nobody gets to point us at the rest of the internet. */
+internal fun privateAddresses(ips: JSONArray): List<InetAddress> = List(minOf(ips.length(), 8), ips::optString)
+    .filter(Regex("\\d{1,3}(\\.\\d{1,3}){3}")::matches) // no names, which would have to be looked up
+    .mapNotNull { try { InetAddress.getByName(it) } catch (_: UnknownHostException) { null } }.filter { it.isSiteLocalAddress }
 
 /** Writes frames in order on its own thread, so a slow network never holds up the engine. */
 private class Out(private val socket: Socket) {

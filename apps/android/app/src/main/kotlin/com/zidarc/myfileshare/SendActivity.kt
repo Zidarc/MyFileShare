@@ -17,24 +17,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-const val SEND_COPIED = "com.zidarc.myfileshare.SEND_COPIED"
-
 /**
- * Invisible. Takes what another app shares, or what was copied, hands it to the engine and closes. The user stays in the app
- * they were in and only sees a short message.
+ * Invisible. Takes what another app shares, hands it to the engine and closes. The user stays in the app they were in and only
+ * sees a short message.
  */
-class SendActivity : ComponentActivity() {
+open class SendActivity : ComponentActivity() {
+    private val copied get() = this is SendCopiedActivity
     private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.action != SEND_COPIED) lifecycleScope.launch { run(::sendShared) }
+        if (!copied) lifecycleScope.launch { run(::sendShared) }
     }
 
     /** Android shows us the clipboard only from this moment on. */
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused && !started && intent.action == SEND_COPIED) lifecycleScope.launch { run(::sendCopied) }
+        if (focused && copied && !started) lifecycleScope.launch { run(::sendCopied) }
     }
 
     private suspend fun run(send: suspend (List<Computer>) -> String?) {
@@ -96,3 +95,6 @@ class SendActivity : ComponentActivity() {
         const val TOO_LONG = "That text is too long. Save it as a file and send the file."
     }
 }
+
+/** The same for what was copied. On its own, because no other app may start this. */
+class SendCopiedActivity : SendActivity()

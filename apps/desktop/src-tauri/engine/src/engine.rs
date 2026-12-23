@@ -541,6 +541,14 @@ impl Engine {
         self.changed = true;
     }
 
+    fn info(&self) -> Info {
+        let mut me = self.config.me.clone();
+        if self.config.role == Role::Laptop {
+            me.ips = lan::addresses(); // so the phone can knock
+        }
+        me
+    }
+
     /// Something suggests the phone may be on our network: look now, then a few more times.
     fn look_on_wifi(&mut self) {
         if self.config.role == Role::Laptop && self.pairing.is_some() && !self.links.iter().any(|l| l.kind == Kind::Wifi) {
@@ -575,7 +583,7 @@ impl Engine {
                     return None; // dropping `out` closes it
                 }
                 let mut open = Link { id: link, kind, sealer, out, up: false, peer: Info::default(), pinged: false, due: None };
-                open.say(Msg::Info(self.config.me.clone()));
+                open.say(Msg::Info(self.info()));
                 self.links.push(open);
             }
             FromLink::Got { link, plain } => {

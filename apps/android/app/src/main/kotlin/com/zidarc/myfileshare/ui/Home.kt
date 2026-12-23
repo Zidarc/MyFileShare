@@ -58,8 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zidarc.myfileshare.FOLDER
 import com.zidarc.myfileshare.Row as Entry
-import com.zidarc.myfileshare.SEND_COPIED
-import com.zidarc.myfileshare.SendActivity
+import com.zidarc.myfileshare.SendCopiedActivity
 import com.zidarc.myfileshare.Step
 import com.zidarc.myfileshare.app
 import com.zidarc.myfileshare.canCopyByItself
@@ -164,7 +163,7 @@ fun Context.say(text: String) = Toast.makeText(applicationContext, text, Toast.L
         Button("Photos", Modifier.weight(1f), if (filled) Look.PLAIN else Look.PRIMARY) { photos.launch(PickVisualMediaRequest()) }
         Button("Files", Modifier.weight(1f)) { files.launch(arrayOf("*/*")) }
     }
-    if (!(canCopyByItself && context.isDone(Step.COPYING))) Button("Send what I copied", Modifier.fillMaxWidth()) { context.startActivity(Intent(context, SendActivity::class.java).setAction(SEND_COPIED)) }
+    if (!(canCopyByItself && context.isDone(Step.COPYING))) Button("Send what I copied", Modifier.fillMaxWidth()) { context.startActivity(Intent(context, SendCopiedActivity::class.java)) }
 }
 
 private val PICTURE = Regex(".*\\.(jpe?g|png|gif|webp|bmp|heic|avif)", RegexOption.IGNORE_CASE)

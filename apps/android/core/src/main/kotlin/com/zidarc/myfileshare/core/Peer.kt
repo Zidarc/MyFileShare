@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.net.InetAddress
 import java.security.GeneralSecurityException
 import java.util.UUID
 
@@ -34,6 +35,9 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
 
     /** When it was last connected. The most recent one is the one people mean. */
     var seen = 0L
+
+    /** Where it was the last time, on its own network. */
+    private var ips = emptyList<InetAddress>()
     private val links = mutableListOf<Link>()
     private var clip: Clip? = null
     private var lastClip: UUID? = null
@@ -48,6 +52,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     }
 
     fun toJson(): JSONObject = JSONObject().put("key", sealed).put("hub", hub).put("name", name).put("os", os).put("seen", seen)
+        .put("ips", JSONArray(ips.map { it.hostAddress }))
         .put("items", JSONArray(slots.filterNot { it.item.clip }.map { it.item.toJson() }))
 
     companion object {
@@ -57,6 +62,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
             val key = unb64(sealed)?.let(engine.config.unprotect)?.decodeToString() ?: return null
             return Peer(engine, key, o.getString("hub"), o.getString("name"), o.optString("os"), sealed).apply {
                 seen = o.optLong("seen")
+                ips = o.optJSONArray("ips")?.let(::privateAddresses).orEmpty()
                 val items = o.getJSONArray("items")
                 for (i in 0 until items.length()) Item.from(items.getJSONObject(i))?.let { slots += Slot(it) }
             }
@@ -132,7 +138,13 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         links.filter { it.kind == Kind.WIFI && it.up }.forEach(Link::ping)
     }
 
-    fun tellInfo() = links.filter { it.up }.forEach { it.send(engine.info()) }
+    fun tellInfo() {
+        links.filter { it.up }.forEach { it.send(engine.info()) }
+        knock()
+    }
+
+    /** The computer looks for us now, so help it. */
+    private fun knock() { if (best()?.kind != Kind.WIFI) engine.knock(ips) }
 
     /** `bye`: this phone's user removed the computer, so tell it. */
     fun end(bye: Boolean) {
@@ -152,9 +164,12 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
             "info" -> {
                 link.metered = m.optBoolean("metered")
                 val (newName, newOs) = m.optString("name", name) to m.optString("os", os)
-                if (newName != name || newOs != os) engine.dirty()
+                val newIps = m.optJSONArray("ips")?.let(::privateAddresses) ?: ips
+                if (newName != name || newOs != os || newIps != ips) engine.dirty()
                 name = newName
                 os = newOs
+                ips = newIps
+                knock()
                 return engine.changed()
             }
         }

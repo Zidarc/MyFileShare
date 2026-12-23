@@ -8,11 +8,14 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.zidarc.myfileshare.core.Engine
 import com.zidarc.myfileshare.core.Event
+import com.zidarc.myfileshare.core.Invitation
 import com.zidarc.myfileshare.core.Snapshot
 import com.zidarc.myfileshare.core.localAddresses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+
+private const val HUB = "https://myfileshare.myfileshare-hub.workers.dev"
 
 /** One engine for the whole app. It lives as long as the process does, and [LinkService] keeps the process alive. */
 class App : Application() {
@@ -40,6 +43,18 @@ class App : Application() {
         presence = Presence(this)
         engine.start()
         presence.start()
+    }
+
+    /** The code on the laptop: scanned here, or a link from the camera app or our website. False if it is something else. */
+    fun join(link: String): Boolean {
+        val uri = Uri.parse(link)
+        // The website's button puts it in another form, because Android doesn't pass on what is behind a #.
+        val invitation = (if (uri.scheme == "myfileshare" && uri.isHierarchical) Invitation(uri.getQueryParameter("hub").orEmpty(), uri.getQueryParameter("k").orEmpty()) else Invitation.parse(link)) ?: return false
+        // Any website can make such a link, so it doesn't get to choose the relay.
+        val ours = invitation.hub == HUB || BuildConfig.DEBUG && invitation.hub.startsWith("http://127.0.0.1:")
+        if (!ours || !invitation.valid) return false
+        engine.invited(invitation)
+        return true
     }
 
     /** An emulator isn't reachable at the address it knows, so tests tell it another one. */

@@ -33,18 +33,23 @@ class CopyService : AccessibilityService() {
         close()
     }
 
-    /** No single sign works everywhere, so there are three. A false alarm costs a blink: only something new is sent. */
+    /**
+     * No single sign works everywhere, so there are three: Android's own bubble, the short message that vivo and others show instead,
+     * and a tap on something called "Copy". A false alarm costs a blink: only something new is sent.
+     */
     @Suppress("DEPRECATION") // apps shouldn't make announcements any more, but Android itself still does
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.packageName == packageName) return
         val words = (event.text + event.contentDescription).filterNotNull().filter { it.length < 60 }
         fun says(vararg signs: String) = words.any { word -> signs.any { word.contains(it, ignoreCase = true) } }
-        val sign = when (event.eventType) {
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> if (says(getString(android.R.string.copy), getString(android.R.string.cut))) "button" else return
-            AccessibilityEvent.TYPE_ANNOUNCEMENT -> if (event.packageName == "com.android.systemui") "bubble" else return
-            else -> if (event.className?.endsWith("Toast") == true && says("copied")) "toast" else return
+        val system = event.packageName == "android" || event.packageName == "com.android.systemui"
+        val copied = when (event.eventType) {
+            AccessibilityEvent.TYPE_ANNOUNCEMENT -> system
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> says(getString(android.R.string.copy), getString(android.R.string.cut))
+            // "MyFileShare pasted from your clipboard" is about us.
+            else -> event.className?.endsWith("Toast") == true && !says("MyFileShare") && (system || says("copied"))
         }
-        if (BuildConfig.DEBUG) Diary.note("copied? ($sign)")
+        if (!copied) return
+        if (BuildConfig.DEBUG) Diary.note("copied? (${AccessibilityEvent.eventTypeToString(event.eventType)} from ${event.packageName})")
         tries = 2
         main.removeCallbacks(look)
         main.postDelayed(look, 150) // the signs come in a bunch

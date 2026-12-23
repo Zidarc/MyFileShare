@@ -80,6 +80,12 @@ async fn read_frame(stream: &mut (impl AsyncRead + Unpin), max: usize) -> io::Re
     Ok(frame)
 }
 
+/// Our addresses. The phone sends a packet there when it hears them: some phones and routers swallow broadcasts, and with them our
+/// question which hardware address belongs to the phone's IP address. This way we learn it from the phone.
+pub fn addresses() -> Vec<Ipv4Addr> {
+    broadcast_targets().into_iter().map(|(local, _)| local).take(8).collect()
+}
+
 /// Our address on every network we are in, with that network's broadcast address.
 fn broadcast_targets() -> Vec<(Ipv4Addr, SocketAddrV4)> {
     let interfaces = if_addrs::get_if_addrs().unwrap_or_default();

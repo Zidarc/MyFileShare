@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Lets tests use a relay on this computer, without encryption around the encryption. -->
-    <application android:networkSecurityConfig="@xml/local_relay" />
+    <application android:networkSecurityConfig="@xml/local_relay">
+        <!-- Only adb may start it. -->
+        <activity android:name=".TryCopyActivity" android:exported="true" android:permission="android.permission.DUMP" android:taskAffinity="" android:theme="@android:style/Theme.DeviceDefault.Dialog" />
+    </application>
 </manifest>

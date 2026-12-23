@@ -35,6 +35,9 @@ Everything below is derived from the bytes of that string:
 The phone listens, the laptop dials.
 
 - **TCP** port 47530 (any free port if that one is taken). The phone tells the laptop its port and addresses in `info`.
+- **Knocking.** When the phone hears the laptop's `ips` or its own address changes, it sends a UDP packet (`MFS.`) to each of them, port
+  47530. Nobody reads it. Some phones and routers swallow broadcasts, and with them the laptop's ARP question for the phone's hardware
+  address; from this packet the laptop learns it anyway. Seen on 23 Dec 2026 with a vivo V2434: without it, the laptop never got through.
 - Each frame is `length (4 bytes) + frame`, with the same frame bytes as on the relay. A length over 1 MiB closes the link.
 - **Finding the phone without the relay.** The laptop broadcasts a UDP packet to port 47530; the phone answers the sender:
   - ask: `"MFS?" + nonce(16) + HMAC-SHA256(probeKey, "?" + nonce)[0..16]`
@@ -70,7 +73,7 @@ Ids are UUIDs: text in JSON, 16 raw bytes in a chunk. Unknown messages and field
 
 | `t` | Fields | Meaning |
 |---|---|---|
-| `info` | `name`, `os`, `app`, `metered`, `port`?, `ips`? | Who I am. First message, and again when something changes. `port` and `ips` only from the phone. |
+| `info` | `name`, `os`, `app`, `metered`, `port`?, `ips`? | Who I am. First message, and again when something changes. `port` only from the phone. `ips`: my IPv4 addresses on local networks. |
 | `clip` | `id`, `text` | Automatic clipboard copy. Answer `done`. |
 | `text` | `id`, `text` | Text or a link sent on purpose. Answer `done`. |
 | `file` | `id`, `name`, `size`, `resume`?, `clip`?, `batch`?, `count`? | A file follows (section 6). `clip`: an automatic clipboard image. `batch` + `count`: files sent together. |

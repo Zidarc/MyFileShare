@@ -6,6 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -156,7 +157,7 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         changed()
     }
 
-    /** The phone joined or left a Wi-Fi, even one without internet: tell the computers where they find it. */
+    /** The phone joined or left a Wi-Fi, even one without internet: help the computers find it. */
     fun addressesChanged() = step { peers.forEach(Peer::tellInfo) }
 
     /** Call [check] when this many milliseconds passed, even if the phone sleeps. */
@@ -206,6 +207,8 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         "info", "name" to config.name, "os" to "android", "app" to config.version, "metered" to metered,
         "port" to lan?.port, "ips" to JSONArray(config.addresses()),
     )
+
+    internal fun knock(ips: List<InetAddress>) { lan?.knock(ips) }
 
     internal fun unpaired(peer: Peer) {
         remove(peer, bye = false)
