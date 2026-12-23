@@ -1,8 +1,9 @@
-//! File names that came from somewhere else.
+//! File names that came from somewhere else, and files of our own that must not get lost.
 
-use std::fs::File;
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const MAX_NAME: usize = 200; // bytes; file systems stop at 255 and we add " (2)" and ".part"
 const MAX_EXTENSION: usize = 20;
@@ -50,6 +51,32 @@ pub fn unique_path(dir: &Path, name: &str) -> PathBuf {
         .chain((2..).map(|n| dir.join(format!("{stem} ({n}){extension}"))))
         .find(|path| !path.exists())
         .expect("the numbers don't run out")
+}
+
+/// Reads a file of ours. Another program, such as a virus scanner, may have it open for a moment.
+pub fn read_saved(file: &Path) -> io::Result<Vec<u8>> {
+    for _ in 0..20 {
+        match fs::read(file) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(200)),
+            result => return result,
+        }
+    }
+    fs::read(file)
+}
+
+/// Replaces a file of ours: all or nothing, even if the power goes out.
+pub fn save(file: &Path, content: &[u8]) -> io::Result<()> {
+    file.parent().map_or(Ok(()), fs::create_dir_all)?;
+    let temporary = file.with_extension("new");
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600); // it may hold the pairing key
+    let mut new = options.open(&temporary)?;
+    new.write_all(content)?;
+    new.sync_all()?;
+    drop(new);
+    fs::rename(&temporary, file)
 }
 
 /// Fails now, not after an hour, if a file of this size won't fit. The file stays empty.

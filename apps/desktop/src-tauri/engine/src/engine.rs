@@ -1,6 +1,6 @@
 //! The brain: decides what goes over which link and remembers every item until the other side has it.
 
-use crate::files::{reserve, safe_name, unique_path};
+use crate::files::{self, reserve, safe_name, unique_path};
 use crate::link::{FromLink, Kind, LinkId};
 use crate::proto::{self, Exchange, Info, MAX_CHUNK, Msg, Offer, Plain, Role, Sealer, Why, text_fits};
 use crate::{hub, lan};
@@ -117,13 +117,16 @@ pub struct Item {
     /// An automatic copy of an image: never shown, never saved.
     #[serde(skip)]
     clip: bool,
+    /// Taken off the list. We only remember it until they know that it is over.
+    #[serde(default)]
+    gone: bool,
 }
 
 impl Item {
     fn new(sent: bool, name: String, size: u64) -> Item {
         Item {
             id: Uuid::new_v4(), sent, text: None, name, size, path: None, batch: None, count: None, state: State::Waiting, why: None,
-            moved: 0, time: millis(SystemTime::now()), offered: false, modified: None, force: false, clip: false,
+            moved: 0, time: millis(SystemTime::now()), offered: false, modified: None, force: false, clip: false, gone: false,
         }
     }
 
@@ -131,9 +134,10 @@ impl Item {
         Item { text: self.text.as_ref().map(|t| t.chars().take(300).collect()), ..self.clone() }
     }
 
-    /// We gave up on it but they may still wait for the rest. Keep it until we could tell them.
+    /// We gave up on it but they may not know yet. Keep it until we could tell them. If they are the ones sending, that is when they
+    /// offer it again: telling them earlier could cross with that offer, and it would look like a new file.
     fn untold(&self) -> bool {
-        self.sent && self.offered && matches!(self.state, State::Stopped | State::Failed)
+        self.offered && matches!(self.state, State::Stopped | State::Failed)
     }
 
     fn unfinished(&self) -> bool {
@@ -411,7 +415,7 @@ impl Engine {
     // --- Disk ---
 
     fn load(&mut self) {
-        let saved = match fs::read(&self.config.state_file) {
+        let saved = match files::read_saved(&self.config.state_file) {
             Ok(bytes) => serde_json::from_slice::<Saved>(&bytes).map_err(io::Error::from),
             Err(error) if error.kind() == io::ErrorKind::NotFound => return,
             Err(error) => Err(error),
@@ -442,16 +446,7 @@ impl Engine {
             items: self.slots.iter().filter(|s| !s.item.clip).map(|s| s.item.clone()).collect(),
         };
         let file = &self.config.state_file;
-        let temporary = file.with_extension("new");
-        let written = file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| {
-            let mut options = OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600); // it holds the pairing key
-            options.open(&temporary)?.write_all(&serde_json::to_vec(&saved)?)?;
-            fs::rename(&temporary, file) // all or nothing, even if the power goes out
-        });
-        if let Err(error) = written {
+        if let Err(error) = serde_json::to_vec(&saved).map_err(io::Error::from).and_then(|json| files::save(file, &json)) {
             self.log(format!("could not save {}: {error}", file.display()));
         }
     }
@@ -883,7 +878,7 @@ impl Engine {
         // Tell them about files we stopped while there was no link.
         for i in 0..self.slots.len() {
             let item = &mut self.slots[i].item;
-            if item.untold() {
+            if item.sent && item.untold() {
                 item.offered = false;
                 let msg = Msg::Stop { id: item.id, why: item.why.unwrap_or(Why::Cancelled) };
                 self.say(link, msg);
@@ -895,6 +890,9 @@ impl Engine {
         for i in 0..self.slots.len() {
             let slot = &mut self.slots[i];
             if !slot.item.sent || !slot.item.unfinished() || slot.link == Some(link) {
+                continue;
+            }
+            if slot.item.clip && kind != Kind::Wifi {
                 continue;
             }
             let id = slot.item.id;
@@ -989,15 +987,10 @@ impl Engine {
         (slot.item.state, slot.item.why) = (state, why);
         self.dirty = true;
         self.changed = true;
-        if slot.item.sent {
-            if slot.item.clip {
-                let slot = self.slots.remove(at);
-                let _ = slot.item.path.map(fs::remove_file); // our own temporary copy
-            }
-        } else if state != State::Done
-            && let Some(part) = slot.item.path.take()
-        {
-            let _ = fs::remove_file(part); // half a file is no use to anyone
+        slot.item.gone |= slot.item.clip;
+        let ours = if slot.item.sent { slot.item.clip } else { state != State::Done };
+        if ours && let Some(file) = slot.item.path.take() {
+            let _ = fs::remove_file(file); // our own temporary copy, or half a file, which is no use to anyone
         }
     }
 
@@ -1019,11 +1012,14 @@ impl Engine {
 
     fn on_offer(&mut self, link: LinkId, offer: Offer) {
         let id = offer.id;
+        if offer.clip && self.last_clip == Some(id) {
+            return self.say(link, Msg::Done { id }); // they didn't hear the first one
+        }
         let at = match self.slots.iter().position(|s| s.item.id == id) {
             Some(at) => at,
             None => {
                 let new = Item::new(false, safe_name(&offer.name), offer.size);
-                self.slots.push(Item { id, batch: offer.batch, count: offer.count, clip: offer.clip, ..new }.into());
+                self.slots.push(Item { id, batch: offer.batch, count: offer.count, clip: offer.clip, offered: !offer.clip, ..new }.into());
                 self.slots.len() - 1
             }
         };
@@ -1031,7 +1027,11 @@ impl Engine {
         match slot.item.state {
             _ if slot.item.sent || slot.item.size != offer.size => return self.say(link, Msg::Stop { id, why: Why::Failed }),
             State::Done => return self.say(link, Msg::Done { id }),
-            State::Stopped | State::Failed => return self.say(link, Msg::Stop { id, why: Why::Cancelled }),
+            State::Stopped | State::Failed => {
+                slot.item.offered = false; // now they know
+                self.dirty = true;
+                return self.say(link, Msg::Stop { id, why: Why::Cancelled });
+            }
             State::Waiting | State::Moving => {}
         }
         slot.file = None;
@@ -1077,6 +1077,12 @@ impl Engine {
         self.log(format!("could not write: {error}"));
         let why = if error.kind() == io::ErrorKind::StorageFull { Why::NoSpace } else { Why::Failed };
         self.fail(id, why);
+        self.refuse(link, id, why);
+    }
+
+    /// Tells them that we don't want it any more.
+    fn refuse(&mut self, link: LinkId, id: Uuid, why: Why) {
+        self.slots.iter_mut().filter(|s| s.item.id == id).for_each(|s| s.item.offered = false);
         self.say(link, Msg::Stop { id, why });
     }
 
@@ -1086,19 +1092,23 @@ impl Engine {
         slot.file = None; // Windows can't rename an open file
         slot.link = None;
         let part = slot.item.path.clone().unwrap_or_default();
-        let folder = if slot.item.clip { &self.config.clips } else { &self.config.downloads };
-        let path = unique_path(folder, &slot.item.name);
+        // Where it started, even if the user chose another folder since: that may be on another drive.
+        let path = unique_path(part.parent().unwrap_or(&self.config.downloads), &slot.item.name);
         if let Err(error) = fs::rename(&part, &path) {
             return self.give_up(link, id, &error);
         }
         slot.item.path = Some(path.clone());
         slot.item.state = State::Done;
+        slot.item.gone = slot.item.clip;
         let item = slot.item.clone();
         self.say(link, Msg::Done { id });
         self.finished();
         self.save(); // before anything else can go wrong: they delete their copy when they hear "done"
         match item.batch {
-            _ if item.clip => (self.emit)(Event::ClipImage(path)),
+            _ if item.clip => {
+                self.last_clip = Some(id);
+                (self.emit)(Event::ClipImage(path));
+            }
             Some(batch) if item.count.unwrap_or(1) > 1 => {
                 let finished = self.slots.iter().filter(|s| s.item.batch == Some(batch) && !s.item.unfinished()).count();
                 if finished >= item.count.unwrap_or(1) {
@@ -1134,12 +1144,14 @@ impl Engine {
             Cmd::Text(_) => self.log("text too long".into()), // the window checks this first
             Cmd::Files(paths) => self.add_files(paths),
             Cmd::Clip(text) => {
+                self.forget_copy();
                 if self.pairing.is_some() && text_fits(&text) {
                     self.clip = Some(Clip { id: Uuid::new_v4(), text, since: SystemTime::now(), link: None });
                     self.hurry();
                 }
             }
             Cmd::ClipImage(path) => {
+                self.forget_copy();
                 let on_wifi = self.best().is_some_and(|l| l.kind == Kind::Wifi);
                 match stat(&path) {
                     Ok((size, modified)) if on_wifi => {
@@ -1153,14 +1165,14 @@ impl Engine {
             Cmd::Cancel(id) => {
                 let Some(slot) = self.slots.iter().find(|s| s.item.id == id && s.item.unfinished()) else { return };
                 if let (false, Some(link)) = (slot.item.sent, slot.link) {
-                    self.say(link, Msg::Stop { id, why: Why::Cancelled });
+                    self.refuse(link, id, Why::Cancelled);
                 }
                 self.drop_item(id, State::Stopped, None); // the pump tells them if we were sending
             }
             Cmd::Retry(id) => {
-                if let Some(at) = self.slots.iter().position(|s| s.item.id == id && s.item.sent && !s.item.unfinished()) {
-                    let old = self.slots.remove(at).item;
-                    match (old.text, old.path) {
+                if let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id && s.item.sent && !s.item.unfinished()) {
+                    slot.item.gone = true;
+                    match (slot.item.text.clone(), slot.item.path.clone()) {
                         (Some(text), _) => self.on_command(Cmd::Text(text)),
                         (None, Some(path)) => self.add_files(vec![path]),
                         _ => {}
@@ -1169,7 +1181,7 @@ impl Engine {
             }
             Cmd::Force(id) => self.force(id),
             Cmd::Clear => {
-                self.slots.retain(|s| s.item.unfinished() || s.item.untold());
+                self.slots.iter_mut().filter(|s| !s.item.unfinished()).for_each(|s| s.item.gone = true);
                 self.dirty = true;
                 self.changed = true;
             }
@@ -1182,13 +1194,12 @@ impl Engine {
             Cmd::Unpair => self.unpair(),
             Cmd::Nudge => {
                 self.nudge.send_replace(());
-                match self.links.iter_mut().find(|l| l.kind == Kind::Wifi && l.up) {
-                    Some(wifi) => {
-                        wifi.pinged = true;
-                        wifi.say(Msg::Ping);
-                    }
-                    None => self.look_on_wifi(),
+                // Ask the phone itself, on every link: the relay may not know yet that it is gone.
+                for link in self.links.iter_mut().filter(|l| l.up && l.kind != Kind::Code) {
+                    link.pinged = true;
+                    link.say(Msg::Ping);
                 }
+                self.look_on_wifi();
             }
             Cmd::Downloads(folder) => self.config.downloads = folder,
             Cmd::Snapshot(answer) => {
@@ -1199,6 +1210,18 @@ impl Engine {
             }
             #[cfg(feature = "phone")]
             Cmd::Scan(url) => self.scan(&url),
+        }
+    }
+
+    /// The user copied something else, so a copy that is still on its way is old news.
+    fn forget_copy(&mut self) {
+        self.clip = None;
+        self.drop_copies(|item| item.sent);
+    }
+
+    fn drop_copies(&mut self, which: impl Fn(&Item) -> bool) {
+        for id in self.slots.iter().filter(|s| s.item.clip && s.item.unfinished() && which(&s.item)).map(|s| s.item.id).collect::<Vec<_>>() {
+            self.drop_item(id, State::Stopped, None);
         }
     }
 
@@ -1223,7 +1246,7 @@ impl Engine {
             joining: self.code.as_ref().and_then(|c| c.joining.clone()),
             metered: best.is_some_and(|l| l.kind == Kind::Relay && l.peer.metered),
             outdated: self.outdated,
-            items: self.slots.iter().rev().filter(|s| !s.item.clip).map(|s| s.item.preview()).collect(),
+            items: self.slots.iter().rev().filter(|s| !s.item.clip && !s.item.gone).map(|s| s.item.preview()).collect(),
         }
     }
 
@@ -1266,6 +1289,8 @@ impl Engine {
             }
         }
         self.clip.take_if(|clip| clip.since.elapsed().unwrap_or_default() > CLIP_LIFE);
+        let too_old = millis(SystemTime::now()).saturating_sub(CLIP_LIFE.as_millis() as u64);
+        self.drop_copies(|item| item.time < too_old);
         if let Some(code) = self.code.as_mut().filter(|code| code.until <= now) {
             if code.joining.is_some() && !code.used {
                 code.until = now + Duration::from_secs(60); // its user is being asked right now
@@ -1294,6 +1319,8 @@ impl Engine {
             let due = if heard == Some(link.id) { None } else { link.due };
             self.links[at].due = waiting.then(|| due.unwrap_or(now + link.kind.patience()));
         }
+        // Only here, so that nothing disappears from under a loop over the list.
+        self.slots.retain(|s| !s.item.gone || s.item.untold());
         if self.dirty {
             self.save();
         }

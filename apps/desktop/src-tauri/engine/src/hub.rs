@@ -16,7 +16,7 @@ const MAX_WAIT: Duration = Duration::from_secs(30);
 const REPLACED_WAIT: Duration = Duration::from_secs(60);
 const REPLACED: u16 = 4000;
 const PING_EVERY: Duration = Duration::from_secs(60);
-const PONG_WITHIN: Duration = Duration::from_secs(10);
+const PONG_WITHIN: Duration = Duration::from_secs(if cfg!(feature = "phone") { 2 } else { 10 }); // tests shouldn't take that long
 
 pub struct Relay {
     pub hub: String,
@@ -100,6 +100,7 @@ impl Relay {
                         }
                     }
                     Some(Ok(Message::Binary(frame))) => {
+                        pong_by = pong_by.map(|_| Instant::now() + PONG_WITHIN); // it works, but the answer waits behind what is moving
                         if let Some(hello) = Hello::parse(&frame) {
                             match hello.nonce() {
                                 Some(theirs) if met.contains(&theirs) => {}

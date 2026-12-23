@@ -8,4 +8,4 @@ mod link;
 pub mod proto;
 
 pub use engine::{Config, Event, Handle, Item, Snapshot, State, start};
-pub use files::unique_path;
+pub use files::{read_saved, save, unique_path};

@@ -27,6 +27,8 @@ struct Relay {
     seen: Arc<Mutex<Vec<Vec<u8>>>>,
     /// Pretend it still works but swallow everything, like a dead connection nobody has noticed.
     frozen: Arc<AtomicBool>,
+    /// Milliseconds that every message to a device takes, like on slow internet.
+    delay: Arc<AtomicU64>,
 }
 
 type Sockets = Arc<Mutex<HashMap<(String, &'static str), (u64, mpsc::UnboundedSender<Message>)>>>;
@@ -42,6 +44,7 @@ impl Relay {
             frozen: Arc::default(),
             replay: Arc::default(),
             seen: Arc::default(),
+            delay: Arc::default(),
         };
         let (me, sockets) = (relay.clone(), Sockets::default());
         tokio::spawn(async move {
@@ -84,11 +87,17 @@ impl Relay {
             tokio::select! {
                 _ = cut.recv() => break,
                 out = rx.recv() => match out {
-                    Some(message) => if ws.send(message).await.is_err() { break },
+                    Some(message) => {
+                        sleep(Duration::from_millis(self.delay.load(Relaxed))).await;
+                        if ws.send(message).await.is_err() { break }
+                    }
                     None => break, // replaced
                 },
                 message = ws.next() => match message {
-                    Some(Ok(Message::Text(text))) if text.as_str() == "ping" => { let _ = ws.send(Message::text("pong")).await; }
+                    Some(Ok(Message::Text(text))) if text.as_str() == "ping" => {
+                        // Behind everything that is still on its way to them, like in a real connection.
+                        if let Some((_, mine)) = sockets.lock().unwrap().get(&(room.clone(), role)) { let _ = mine.send(Message::text("pong")); }
+                    }
                     Some(Ok(Message::Binary(_))) if self.frozen.load(Relaxed) => {}
                     Some(Ok(Message::Binary(frame))) => {
                         self.bytes.fetch_add(frame.len() as u64, Relaxed);
@@ -201,6 +210,12 @@ impl Device {
             }
         };
         timeout(PATIENCE, waiting).await.unwrap_or_else(|_| panic!("{}: no {what}", self.disk.role.name()))
+    }
+
+    /// Until a copied picture is on its way to this device, but not all of it.
+    async fn half_a_picture(&self) {
+        let started = async { while !std::fs::read_dir(self.disk.dir.join("clips")).is_ok_and(|mut d| d.next().is_some()) { sleep(Duration::from_millis(2)).await } };
+        timeout(PATIENCE, started).await.expect("a picture");
     }
 
     async fn received(&mut self) -> Vec<Item> {
@@ -394,6 +409,144 @@ async fn either_side_can_cancel_and_nothing_is_left_behind() {
     relay.down.store(false, Relaxed);
     phone.until("stopped", |s| s.items[0].state == State::Stopped).await;
     assert!(phone.downloads().is_empty());
+}
+
+#[tokio::test]
+async fn a_file_the_receiver_cancelled_while_apart_does_not_come_back() {
+    let relay = Relay::new().await;
+    let (laptop, phone) = paired(&relay, false).await;
+    laptop.engine.files(vec![laptop.file("huge.bin", &noise(30_000_000))]);
+    phone.until("progress", |s| s.items.first().is_some_and(|i| i.moved > 0)).await;
+    relay.down.store(true, Relaxed);
+    relay.break_connections();
+    let id = phone.until("offline", |s| s.link == "offline").await.items[0].id;
+    phone.engine.cancel(id);
+    phone.engine.clear();
+    relay.down.store(false, Relaxed);
+    laptop.until("stopped", |s| s.items[0].state == State::Stopped).await;
+    assert!(phone.downloads().is_empty());
+}
+
+#[tokio::test]
+async fn cancelled_and_sent_again_while_the_phone_is_away_arrives_once() {
+    let relay = Relay::new().await;
+    let (laptop, phone) = paired(&relay, false).await;
+    laptop.engine.files(vec![laptop.file("huge.bin", &noise(30_000_000))]);
+    phone.until("progress", |s| s.items.first().is_some_and(|i| i.moved > 0)).await;
+    relay.down.store(true, Relaxed);
+    relay.break_connections();
+    let id = laptop.until("offline", |s| s.link == "offline").await.items[0].id;
+    laptop.engine.cancel(id);
+    laptop.engine.retry(id);
+    relay.down.store(false, Relaxed);
+    phone.until("the new one here and the old one gone", |s| s.items.iter().map(|i| i.state).eq([State::Done, State::Stopped])).await;
+    assert_eq!(phone.downloads(), ["huge.bin"]);
+}
+
+#[tokio::test]
+async fn a_file_that_is_arriving_survives_a_change_of_the_folder() {
+    let relay = Relay::new().await;
+    let (laptop, mut phone) = paired(&relay, false).await;
+    laptop.engine.files(vec![laptop.file("film.mp4", &noise(12_000_000))]);
+    phone.until("progress", |s| s.items.first().is_some_and(|i| i.moved > 0)).await;
+    phone.engine.downloads(phone.disk.dir.join("elsewhere")); // maybe on another drive, where it can't simply be moved to
+    phone.received().await;
+    assert_eq!(phone.downloads(), ["film.mp4"]);
+}
+
+#[tokio::test]
+async fn a_copied_picture_uses_no_mobile_data_and_never_replaces_a_newer_copy() {
+    let relay = Relay::new().await;
+    let (laptop, phone) = paired(&relay, true).await;
+    laptop.engine.clip_image(laptop.file("copied.png", &noise(40_000_000)));
+    phone.half_a_picture().await;
+    let mut phone = phone.switch_off().await;
+    let before = relay.bytes.load(Relaxed);
+    phone.listen = false; // it left the Wi-Fi
+    let mut phone = phone.switch_on();
+    laptop.until("internet", |s| s.link == "internet").await;
+    laptop.engine.clip("newer".into());
+    assert_eq!(phone.event("clip", |e| if let Event::Clip(t) = e { Some(t) } else { None }).await, "newer");
+    assert!(relay.bytes.load(Relaxed) - before < 100_000, "the picture went over the internet");
+
+    let mut phone = phone.switch_off().await;
+    phone.listen = true;
+    let mut phone = phone.switch_on();
+    laptop.until("wifi", |s| s.link == "wifi").await;
+    laptop.engine.files(vec![laptop.file("later.bin", b"x")]);
+    let old = |e| match e { Event::ClipImage(_) => Some(true), Event::Received(_) => Some(false), _ => None };
+    assert!(!phone.event("file", old).await, "the old picture replaced the newer text");
+}
+
+#[tokio::test]
+async fn a_copied_picture_that_is_gone_stops_nothing_else() {
+    let relay = Relay::new().await;
+    let (laptop, phone) = paired(&relay, true).await;
+    let picture = laptop.file("copied.png", &noise(40_000_000));
+    laptop.engine.clip_image(picture.clone());
+    phone.half_a_picture().await;
+    let phone = phone.switch_off().await;
+    laptop.until("phone away", |s| s.link == "away").await;
+    std::fs::remove_file(picture).unwrap();
+    laptop.engine.text("still here".into());
+    assert_eq!(phone.switch_on().received().await[0].text.as_deref(), Some("still here"));
+}
+
+#[tokio::test]
+async fn copied_pictures_push_nothing_out_of_the_list() {
+    let relay = Relay::new().await;
+    let (laptop, mut phone) = paired(&relay, true).await;
+    laptop.engine.text("keep me".into());
+    phone.received().await;
+    for i in 0..101 {
+        laptop.engine.clip_image(laptop.file(&format!("{i}.png"), b"a picture"));
+        phone.event("picture", |e| matches!(e, Event::ClipImage(_)).then_some(())).await;
+    }
+    laptop.engine.text("and me".into());
+    phone.received().await;
+    for device in [laptop, phone] {
+        device.until("both texts", |s| s.items.len() == 2 && s.items.iter().all(|i| i.state == State::Done)).await;
+    }
+}
+
+#[tokio::test]
+async fn slow_internet_is_not_mistaken_for_none() {
+    let relay = Relay::new().await;
+    let (mut laptop, phone) = paired(&relay, false).await;
+    relay.delay.store(100, Relaxed);
+    phone.engine.files(vec![phone.file("photo.jpg", &noise(3_000_000))]);
+    laptop.until("some progress", |s| s.items.first().is_some_and(|i| i.moved > 500_000)).await;
+    laptop.engine.nudge(); // its answer has to wait behind the pieces that are on their way
+    let whole = |e| match e {
+        Event::Log(line) if line == "relay lost" => panic!("gave up on a connection that works"),
+        Event::Received(items) => Some(items),
+        _ => None,
+    };
+    laptop.event("photo", whole).await;
+}
+
+#[tokio::test]
+async fn whoever_looks_finds_out_that_the_phone_is_gone() {
+    let relay = Relay::new().await;
+    let (laptop, _phone) = paired(&relay, false).await;
+    relay.frozen.store(true, Relaxed); // the phone's battery died, and nobody told the relay
+    laptop.engine.nudge(); // somebody opens the window
+    laptop.until("the truth", |s| s.link != "internet").await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn another_program_that_reads_our_file_does_not_cost_the_pairing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let relay = Relay::new().await;
+    let (laptop, _phone) = paired(&relay, false).await;
+    let laptop = laptop.switch_off().await;
+    let scanner = std::fs::OpenOptions::new().read(true).share_mode(0).open(laptop.dir.join("state.json")).unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(scanner);
+    });
+    laptop.switch_on().until("still paired", |s| s.phone.is_some()).await;
 }
 
 #[tokio::test]
