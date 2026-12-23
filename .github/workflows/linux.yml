@@ -1,0 +1,50 @@
+# Builds the Linux packages and tries the program on a virtual desktop. Started by hand:
+#   gh workflow run linux.yml     then     gh run download <id> -n linux -D release
+name: Linux
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04 # an old one on purpose: programs built here also run on newer systems
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: linux-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: linux-
+      - name: Install what Tauri and the try-out need
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            xvfb xclip sway wl-clipboard dbus-x11
+          rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: npm ci
+      - name: Unit tests
+        working-directory: apps/desktop/src-tauri
+        run: |
+          mkdir -p ../dist
+          cargo test -p engine --features phone
+          cargo test -p myfileshare
+          cargo build -p engine --features phone --example phone
+      - name: Packages
+        working-directory: apps/desktop
+        run: npx tauri build
+      - name: Try it on X11 and on Wayland
+        run: apps/desktop/test/linux.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/*/*.deb
+            apps/desktop/src-tauri/target/release/bundle/*/*.rpm
+            apps/desktop/src-tauri/target/release/bundle/*/*.AppImage
+            apps/desktop/test/output
