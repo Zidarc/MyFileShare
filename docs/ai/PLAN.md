@@ -214,6 +214,19 @@ Automatic clipboard copies are never written to disk and never appear in the his
 | 23 Dec (dev) | Linux packages are built and tried in GitHub Actions, started by hand | This laptop has no Linux; free minutes are enough |
 | 23 Dec (dev) | On the phone every computer has its own list of items | One `Peer` in Kotlin is then the same thing as the whole Rust engine |
 | 23 Dec (dev) | Pairing again with a computer of the same name and system replaces the old pairing | It forgot us, so the old one is dead |
+| 23 Dec (dev) | Two versions of the phone app from the same code: `web` (on the website, one tap to send a copy) and `full` (installed from the laptop with a cable, can send copies by itself) | Google Play Protect [blocks downloaded apps](https://support.google.com/android/answer/2812853) that contain an accessibility service, and automatic copying needs one. Apps installed over USB are not blocked. |
+| 23 Dec (dev) | Phone keepalive starts at 4 minutes and grows to 15 | Measured: a silent connection was still alive after 10, 16 and 25 minutes. Fewer wake-ups, same result. |
+| 23 Dec (dev) | The laptop never opens a received link by itself | Clicking the notification does. A phone that shares something by accident shouldn't open pages. |
+| 23 Dec (dev) | "Send what I copied" with nobody there waits like any other item, except passwords | A password should not lie around in a queue |
+| 23 Dec (dev) | What we put on the phone's clipboard is labelled and never sent back; copies that travel by themselves give no notification | No echo between the devices, no noise |
+| 23 Dec (dev) | A pairing link from outside can't choose the relay | Any website can make such a link |
+| 23 Dec (dev) | The copy service only learns that *something* was copied; it can't read the screen | It works without that right, so it doesn't ask for it |
+| 23 Dec (dev) | On Vivo the sign for a copy is the system's own short message | Tested on the V2434: no other sign arrives there |
+| 23 Dec (dev) | New message `want`: the receiving side can say "get it now" for a file that waits because of mobile data | Before, only the sender could, and the sender is usually the device that isn't in your hand |
+| 23 Dec (dev) | Received files get a free name chosen by us ("name (2)") | Android's own way fails when a file manager deleted an older file without telling the media list |
+| 23 Dec (dev) | Photos from the picker are named by the moment they were taken | Android gives only a number instead of the name |
+| 23 Dec (dev) | Without the relay the laptop looks for the phone every 20 seconds, with it 4 times and then waits for word from the phone | Without internet nothing else can tell it. It was 60 seconds, and 36 seconds passed in a test. |
+| 23 Dec (dev) | The Windows installer is not on the website | Nothing needs it there; the phone app is, because the pairing page offers it |
 
 ## 12. The Android app in detail (A6 and A7, not built yet)
 
