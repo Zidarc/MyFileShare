@@ -3,7 +3,8 @@
 //! A received photo goes on the clipboard as a file and as a picture. The picture is only a promise: it is decoded when
 //! something really pastes it, so a photo nobody pastes costs nothing.
 
-use super::{Content, Copied, PRIVATE, QUIET, Signal, Wanted, is_picture, load_picture};
+use super::{Content, Copied, PRIVATE, QUIET, Signal, Wanted, decode, is_picture, load_picture};
+use image::DynamicImage;
 use std::cell::RefCell;
 use std::io::Cursor;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -172,7 +173,7 @@ unsafe fn read(images: bool) -> Option<Copied> {
         }
         let picture = image::codecs::bmp::BmpDecoder::new_without_file_header(Cursor::new(get(PICTURE)?)).ok()?;
         let mut png = Vec::new();
-        image::DynamicImage::from_decoder(picture).ok()?.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+        decode(picture).ok()?.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
         Some(Copied::Image(png))
     }
 }
@@ -210,12 +211,12 @@ unsafe fn put(window: HWND, content: Content) {
 unsafe fn render(wanted: u32) {
     let Some(path) = PROMISED.with_borrow(|p| p.clone()).filter(|_| wanted == PICTURE) else { return };
     let Ok(picture) = load_picture(&path) else { return };
-    unsafe { set(PICTURE, to_dib(&picture)) };
+    unsafe { set(PICTURE, to_dib(picture)) };
 }
 
 /// Windows' own picture format: a header, then blue-green-red rows from the bottom up.
-fn to_dib(picture: &image::DynamicImage) -> Vec<u8> {
-    let picture = picture.to_rgba8();
+fn to_dib(picture: DynamicImage) -> Vec<u8> {
+    let picture = on_white(picture);
     let (width, height) = picture.dimensions();
     let row = (width as usize * 3).next_multiple_of(4);
     let mut out = Vec::with_capacity(40 + row * height as usize);
@@ -227,13 +228,24 @@ fn to_dib(picture: &image::DynamicImage) -> Vec<u8> {
     out.extend([0; 24]); // not compressed, defaults for the rest
     for pixels in picture.rows().rev() {
         let start = out.len();
-        for image::Rgba([r, g, b, a]) in pixels {
-            let on_white = |c: &u8| ((*c as u32 * *a as u32 + 255 * (255 - *a as u32)) / 255) as u8;
-            out.extend([on_white(b), on_white(g), on_white(r)]);
+        for image::Rgb([r, g, b]) in pixels {
+            out.extend([b, g, r]);
         }
         out.resize(start + row, 0);
     }
     out
+}
+
+/// This format has no transparency.
+fn on_white(picture: DynamicImage) -> image::RgbImage {
+    if !picture.color().has_alpha() {
+        return picture.into_rgb8(); // photos: no second copy in memory
+    }
+    let picture = picture.into_rgba8();
+    image::RgbImage::from_fn(picture.width(), picture.height(), |x, y| {
+        let image::Rgba([r, g, b, a]) = *picture.get_pixel(x, y);
+        image::Rgb([r, g, b].map(|c| ((c as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8))
+    })
 }
 
 fn wide(text: &str) -> Vec<u16> {
@@ -294,7 +306,7 @@ mod tests {
         let mut picture = image::RgbaImage::new(1, 2);
         picture.put_pixel(0, 0, image::Rgba([1, 2, 3, 255]));
         picture.put_pixel(0, 1, image::Rgba([9, 9, 9, 0])); // fully transparent becomes white
-        let dib = to_dib(&picture.into());
+        let dib = to_dib(picture.into());
         assert_eq!(dib.len(), 40 + 2 * 4);
         assert_eq!(dib[40..], [255, 255, 255, 0, 3, 2, 1, 0]);
     }

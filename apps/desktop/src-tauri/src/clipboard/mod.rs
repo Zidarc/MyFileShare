@@ -1,6 +1,7 @@
 //! The system clipboard: tells us when the user copies something, and holds what the phone sent.
 
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use image::error::{LimitError, LimitErrorKind};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, ImageResult};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -62,14 +63,38 @@ const QUIET: Duration = Duration::from_millis(100);
 const PRIVATE: [&str; 3] = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore", "x-kde-passwordManagerHint"];
 
 /// The picture as a person would see it: phones store photos sideways and note which way is up.
-fn load_picture(path: &Path) -> image::ImageResult<DynamicImage> {
+fn load_picture(path: &Path) -> ImageResult<DynamicImage> {
     let mut decoder = ImageReader::open(path)?.with_guessed_format()?.into_decoder()?;
     let orientation = decoder.orientation()?;
-    let mut picture = DynamicImage::from_decoder(decoder)?;
+    let mut picture = decode(decoder)?;
     picture.apply_orientation(orientation);
     Ok(picture)
 }
 
+/// A tiny file can claim to be a gigantic picture and use up all memory.
+fn decode(decoder: impl ImageDecoder) -> ImageResult<DynamicImage> {
+    let (width, height) = decoder.dimensions();
+    if width as u64 * height as u64 > 100_000_000 {
+        return Err(ImageError::Limits(LimitError::from_kind(LimitErrorKind::DimensionError)));
+    }
+    DynamicImage::from_decoder(decoder)
+}
+
 fn is_picture(path: &Path) -> bool {
     matches!(ImageFormat::from_path(path), Ok(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Bmp))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_that_would_fill_the_memory_is_refused() {
+        // A bitmap header that claims 60,000 x 60,000 pixels, and nothing else.
+        let mut dib = [40u32, 60_000, 60_000].iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<u8>>();
+        dib.extend([1, 0, 24, 0]);
+        dib.extend([0; 24]);
+        let decoder = image::codecs::bmp::BmpDecoder::new_without_file_header(std::io::Cursor::new(dib)).unwrap();
+        assert!(matches!(decode(decoder), Err(ImageError::Limits(_))));
+    }
 }
