@@ -30,7 +30,10 @@ class Presence(private val app: App) {
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val awake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyFileShare:busy").apply { setReferenceCounted(false) }
     private val broadcasts = app.getSystemService(WifiManager::class.java).createMulticastLock("MyFileShare").apply { setReferenceCounted(false) }
-    @Volatile private var onWifi = false
+
+    /** The Wi-Fi we are in, even if it isn't what Android uses for the internet. */
+    @Volatile var wifi: Network? = null
+        private set
     private var awakeSince = 0L
     private var planned = false
 
@@ -49,7 +52,7 @@ class Presence(private val app: App) {
         if (paired && !planned) plan()
         planned = paired
         // Without the relay, the laptop finds us by asking the whole Wi-Fi. A sleeping phone doesn't hear that, unless it asks to.
-        val listen = onWifi && snapshot.computers.any { it.link == Connection.OFFLINE }
+        val listen = wifi != null && snapshot.computers.any { it.link == Connection.OFFLINE }
         if (listen != broadcasts.isHeld) if (listen) broadcasts.acquire() else broadcasts.release()
         if (awake.isHeld && SystemClock.elapsedRealtime() - awakeSince > AWAKE / 2) busy(true)
     }
@@ -98,10 +101,10 @@ class Presence(private val app: App) {
     }
 
     private inner class Wifi : ConnectivityManager.NetworkCallback() {
-        override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) = changed(true)
-        override fun onLost(network: Network) = changed(false)
-        private fun changed(there: Boolean) {
-            onWifi = there
+        override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) = changed(network)
+        override fun onLost(network: Network) = changed(null)
+        private fun changed(now: Network?) {
+            wifi = now
             app.engine.addressesChanged()
         }
     }

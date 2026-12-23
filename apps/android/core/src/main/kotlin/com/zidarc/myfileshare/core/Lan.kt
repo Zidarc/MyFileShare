@@ -24,9 +24,9 @@ private const val MAX_STRANGERS = 16
 private val KNOCK = "MFS.".toByteArray()
 
 /** Waits for the computer on the same Wi-Fi. It dials and we listen, because Windows blocks incoming connections. */
-internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
+internal class Lan(private val engine: Engine, private val wanted: Int) : Closeable {
     private val tcp = try { ServerSocket(wanted) } catch (_: IOException) { ServerSocket(0) }
-    private val udp = try { DatagramSocket(wanted) } catch (_: IOException) { null } // without it, only the addresses it knows work
+    private var udp: DatagramSocket? = null
 
     /** Connected, but haven't said yet which computer they are. */
     private val strangers = ArrayDeque<Socket>()
@@ -47,7 +47,14 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
                 thread(name = "wifi in", isDaemon = true) { serve(socket) }
             }
         }
-        if (udp != null) thread(name = "wifi probe", isDaemon = true) { answerProbes(udp) }
+        listenForProbes()
+    }
+
+    /** Again whenever the phone joins or leaves a Wi-Fi, because this socket belongs to one network. */
+    fun listenForProbes() {
+        udp?.close()
+        udp = try { DatagramSocket(wanted).also(engine.config.onWifi) } catch (_: IOException) { null } // without it, only the addresses the computer knows work
+        udp?.let { thread(name = "wifi probe", isDaemon = true) { answerProbes(it) } }
     }
 
     override fun close() {

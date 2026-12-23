@@ -67,7 +67,7 @@ import com.zidarc.myfileshare.tryScreens
     var leaving by remember { mutableStateOf<Computer?>(null) }
     var problem by remember { mutableStateOf("") }
     val changes = resumes()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(bottom = 24.dp)) {
+    Column(Modifier.fillMaxSize().belowStatusBar().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(bottom = 24.dp)) {
         Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.back, "Back", onBack)
             Heading("Settings")

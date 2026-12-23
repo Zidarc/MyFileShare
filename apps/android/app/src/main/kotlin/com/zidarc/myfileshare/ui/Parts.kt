@@ -5,12 +5,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides.Companion.Horizontal
+import androidx.compose.foundation.layout.WindowInsetsSides.Companion.Top
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +38,9 @@ import com.zidarc.myfileshare.Row as Entry
 import com.zidarc.myfileshare.connected
 import com.zidarc.myfileshare.core.Computer
 import com.zidarc.myfileshare.core.Connection
+
+/** What scrolls ends below the clock and the battery, not behind them. */
+@Composable fun Modifier.belowStatusBar() = windowInsetsPadding(WindowInsets.safeDrawing.only(Top + Horizontal))
 
 enum class Look { PRIMARY, PLAIN, QUIET }
 

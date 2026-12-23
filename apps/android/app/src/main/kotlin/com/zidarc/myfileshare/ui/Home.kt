@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides.Companion.Bottom
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -89,7 +91,7 @@ fun Context.say(text: String) = Toast.makeText(applicationContext, text, Toast.L
     val computer = now.computers.find { it.id == chosen } ?: now.computers.first()
     val rows = remember(computer.items) { rows(computer.items) }
     val step = remember(resumes()) { context.nextStep() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.safeDrawing.asPaddingValues()) {
+    LazyColumn(Modifier.fillMaxSize().belowStatusBar(), contentPadding = WindowInsets.safeDrawing.only(Bottom).asPaddingValues()) {
         item("status") {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)) {
                 Row(verticalAlignment = Alignment.Top) {

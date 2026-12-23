@@ -14,6 +14,7 @@ import com.zidarc.myfileshare.core.localAddresses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.io.IOException
 
 private const val HUB = "https://myfileshare.myfileshare-hub.workers.dev"
 
@@ -38,7 +39,10 @@ class App : Application() {
         Diary.open(this)
         Diary.note("started, version ${BuildConfig.VERSION_NAME} ${BuildConfig.FLAVOR} on ${Build.MODEL}, Android ${Build.VERSION.SDK_INT}")
         notices = Notices(this)
-        val config = Engine.Config(name, BuildConfig.VERSION_NAME, File(filesDir, "state.json"), Downloads(this), addresses = ::addresses, protect = Vault::seal, unprotect = Vault::open)
+        val config = Engine.Config(
+            name, BuildConfig.VERSION_NAME, File(filesDir, "state.json"), Downloads(this), addresses = ::addresses,
+            protect = Vault::seal, unprotect = Vault::open, onWifi = { try { presence.wifi?.bindSocket(it) } catch (_: IOException) {} }, // it just went away, and we'll hear about it
+        )
         engine = Engine(config, ::onEvent)
         presence = Presence(this)
         engine.start()

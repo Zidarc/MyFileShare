@@ -6,6 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.Future
@@ -65,6 +66,8 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         val name: String, val version: String, val state: File, val inbox: Inbox, val port: Int = 47530, val addresses: () -> List<String> = ::localAddresses,
         /** Encrypts the pairing keys for the disk, in a way only this phone can undo. */
         val protect: (ByteArray) -> ByteArray, val unprotect: (ByteArray) -> ByteArray?,
+        /** Makes a socket use the Wi-Fi, even if that has no internet and Android would rather use mobile data. */
+        val onWifi: (DatagramSocket) -> Unit = {},
         /** Tests divide the time limits by this. */
         val hurry: Int = 1,
     )
@@ -158,7 +161,10 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
     }
 
     /** The phone joined or left a Wi-Fi, even one without internet: help the computers find it. */
-    fun addressesChanged() = step { peers.forEach(Peer::tellInfo) }
+    fun addressesChanged() = step {
+        lan?.listenForProbes()
+        peers.forEach(Peer::tellInfo)
+    }
 
     /** Call [check] when this many milliseconds passed, even if the phone sleeps. */
     val rest: Long get() = byLanId.values.minOfOrNull { it.relay.rest.millis } ?: Rest.LONG

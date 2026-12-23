@@ -11,6 +11,7 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -23,12 +24,15 @@ import androidx.core.app.NotificationManagerCompat
 enum class Step(val title: String, val why: String, val button: String, val optional: Boolean = false) {
     NOTIFICATIONS("Show what arrives", "You get a notification when your laptop sends something. One tap opens it.", "Allow"),
     BATTERY("Stay connected while the screen is off", "Android puts apps to sleep to save battery. This one needs almost none, but it has to stay reachable.", "Allow"),
-    AUTOSTART("Start again after a restart", "On this phone, apps start by themselves only if you allow it. Find MyFileShare in the list and switch it on.", "Open the list"),
+    AUTOSTART("Start again after a restart", "This phone lets apps start by themselves only if you allow it. Look for Autostart, or for MyFileShare in the list, and switch it on.", "Open"),
     COPYING("Copy here, paste on your laptop", "Android only lets an accessibility service notice that you copied something. Find MyFileShare in the list and switch it on. It can't read your screen.", "Open the list", optional = true),
     TILE("One tap to send what you copied", "Adds a button next to Wi-Fi and Bluetooth.", "Add it", optional = true),
 }
 
-/** Makers whose phones block apps from starting by themselves, and the screens where the user allows it. */
+/**
+ * Makers whose phones block apps from starting by themselves, and the screens where the user allows it. If none of them opens (vivo's
+ * newest system keeps its list to itself, seen on OriginOS 6), our own page in Android's settings has to do.
+ */
 private val AUTOSTART = mapOf(
     "vivo" to listOf("com.vivo.permissionmanager/.activity.BgStartUpManagerActivity", "com.iqoo.secure/.ui.phoneoptimize.BgStartUpManager", "com.iqoo.secure/.ui.phoneoptimize.AddWhiteListActivity"),
     "xiaomi" to listOf("com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity"),
@@ -83,7 +87,11 @@ fun Context.open(step: Step) {
         Step.NOTIFICATIONS -> tryScreens(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         Step.BATTERY -> tryScreens(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         Step.AUTOSTART -> tryScreens(*AUTOSTART[maker].orEmpty().map { Intent().setComponent(ComponentName.unflattenFromString(it)) }.toTypedArray(), Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me))
-        Step.COPYING -> tryScreens(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        Step.COPYING -> {
+            val ours = ComponentName(packageName, "com.zidarc.myfileshare.CopyService").flattenToString() // it only exists in one version of the app
+            // Not official, but most phones then scroll to our entry and point at it.
+            tryScreens(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", ours).putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", ours) }))
+        }
         Step.TILE -> if (Build.VERSION.SDK_INT >= 33) {
             val icon = Icon.createWithResource(this, R.drawable.ic_notice)
             getSystemService(StatusBarManager::class.java).requestAddTileService(ComponentName(this, CopiedTile::class.java), "Send copied", icon, mainExecutor) {} // CopiedTile hears about it
