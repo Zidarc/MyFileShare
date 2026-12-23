@@ -1,5 +1,11 @@
 # Handoff log (newest on top)
 
+## 2026-12-23 · dev · Rebuilding as real apps: laptop app works on Windows, phone engine written, Android app not started (paused)
+- **Done:** PWA replaced by a plan for native apps. A1 to A3 finished: `docs/PROTOCOL.md`, relay (`apps/hub`), Rust engine (`apps/desktop/src-tauri/engine`, 21 tests pass). A4: the Windows app works with a stand-in phone (text, files, pictures, reconnect; 5 to 7 MB private memory, 0% CPU when closed). A5: Kotlin engine (`apps/android/core`) compiles, only its protocol part is tested. All pushed.
+- **Decisions:** PLAN section 11. What the user asked for (23 Dec): Android + Windows, then Linux; apps, not a website; the connection must survive either device being off; light on resources; don't ask, take the best decision, the user tests the final product; small commits, pushed, **no co-author**; audit at the very end.
+- **Open:** cloud Linux build 51249023676 was still running (started 04:40 UTC, stops by itself after 45 min). 4 security findings in the Kotlin engine are not fixed (PLAN section 13, step 3). The live site still runs the old web app; nothing is deployed. README still describes the web app.
+- **Next:** dev should follow PLAN section 13 from step 1: `gh run view 51249023676` (add `--log-failed` if it failed). Android design is in section 12, build and test commands in section 14, trying the laptop app without a phone in `apps/desktop/test/README.md`.
+
 ## 2026-12-16 · plan · M3 (phone → laptop) fully specced, ready for dev
 - **Done:** PLAN section 11 "M3" has the spec: sequence diagram, `injectManifest` + `apps/web/src/sw.ts`, manifest `share_target`, IndexedDB v2 with an `outbox` store (shared `db.ts`), Worker fallback for `POST /share-target`, protocol (`file-start`/binary chunks/`file-end`/`ack`/`text`), `/send` page, laptop receive view, limits, a 7-step dev order and "done when". Also moved the M2 dev decisions into section 10. Commits `4d6d0a4`, `71c1903`.
 - **Decisions:** binary chunk frames (16-byte id + 4-byte index + ≤256 KB), not base64; the phone outbox holds items while the laptop is offline (no hub storage until M5); messages carry `to: Kind` so M5 reuses them; 100 MB/file, 10 files/share; items on the laptop are in memory only (history = M4).

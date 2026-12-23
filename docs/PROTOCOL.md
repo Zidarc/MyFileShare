@@ -81,7 +81,7 @@ Ids are UUIDs: text in JSON, 16 raw bytes in a chunk. Unknown messages and field
 | `pair` | `pub` | Phone → laptop, only on a QR session: the user confirmed. `pub` is the phone's half of the key exchange. |
 | `paired` | `pub` | Laptop → phone: the laptop's half. It has stored the new key. |
 | `bye` | | This pairing was removed on my side; remove it on yours |
-| `ping` / `pong` | | Is this link alive? (Wi-Fi link) |
+| `ping` / `pong` | | Is this link alive? (either link) |
 
 Text is at most 200,000 characters.
 

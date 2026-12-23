@@ -146,11 +146,11 @@ Automatic clipboard copies are never written to disk and never appear in the his
 ## 7. Milestones
 
 - [x] **M0 to M3: web prototype.** Pairing, relay, phone → laptop sharing. Replaced by the apps below.
-- [ ] **A1: Protocol.** `docs/PROTOCOL.md` and test vectors.
-- [ ] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker).
-- [ ] **A3: Rust engine.** Session, hub link, Wi-Fi link, transfers with resume. Tested with two engines talking through a local relay.
-- [ ] **A4: Laptop app.** Tray, pairing QR, clipboard both ways, send and receive, notifications, start with the computer, Send to.
-- [ ] **A5: Kotlin engine.** Same protocol, same vectors, tested against the Rust engine.
+- [x] **A1: Protocol.** `docs/PROTOCOL.md` and test vectors. `89f287b`
+- [x] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker). `62226a7`. **Not deployed yet.**
+- [x] **A3: Rust engine.** Session, hub link, Wi-Fi link, transfers with resume. 11 unit and 10 two-device tests. `f4c056d` to `ddefdd0`
+- [ ] **A4: Laptop app.** *Works on Windows* (tried with a stand-in phone); what is left is in section 13.
+- [ ] **A5: Kotlin engine.** *Written, compiles* (`ab137f2`). The protocol part passes the shared vectors; the engine itself has no tests yet, see section 13.
 - [ ] **A6: Phone app.** Service, boot start, share sheet, text menu, tile, notifications, setup checklist, screens.
 - [ ] **A7: Automatic copy from the phone** (opt-in accessibility service).
 - [ ] **A8: Whole system** on an Android 16 emulator + the real laptop app: the checklist in section 2, and the budgets.
@@ -204,3 +204,93 @@ Automatic clipboard copies are never written to disk and never appear in the his
 | 23 Dec (plan) | Target Android API 36, not 37 | Keeps local network access without a prompt |
 | 23 Dec (plan) | No confirmation prompts on the receiving side | Both devices are mine; a prompt would defeat the point |
 | 23 Dec (plan) | Phone keepalive every 4 minutes | Measured: the relay doesn't drop a silent connection (7 minutes tested) |
+| 23 Dec (dev) | Read the clipboard only after 100 ms of quiet, and not at all when sharing is off or no phone is paired | Reading at once made the *copying* program fail ("Requested Clipboard operation did not succeed") |
+| 23 Dec (dev) | One click opens only passive file types; all others are shown in their folder | A list of dangerous types can never be complete (security review) |
+| 23 Dec (dev) | No "downloaded from the internet" mark on received files | They come from my own phone, like over a cable; the list above covers the risk |
+| 23 Dec (dev) | Pictures over 100 megapixels are not put on the clipboard as a picture (the file still is) | A tiny file can claim to be gigantic and fill the memory (security review) |
+| 23 Dec (dev) | Linux clipboard: `wl-clipboard-rs` where "data control" exists (KDE, Sway), else our own small X11 client (`clipboard/x11.rs`) | GNOME mirrors its clipboard to X11 only. The usual library picks the wrong route there. |
+| 23 Dec (dev) | A Quit button in the settings too | GNOME (Fedora's default) hides tray icons |
+| 23 Dec (dev) | Silence while receiving → `ping` → no answer → drop the link | The receiver is owed nothing, so a sender that vanished looked "moving" forever, and would keep a phone awake |
+| 23 Dec (dev) | Linux packages are built and tried in GitHub Actions, started by hand | This laptop has no Linux; free minutes are enough |
+| 23 Dec (dev) | On the phone every computer has its own list of items | One `Peer` in Kotlin is then the same thing as the whole Rust engine |
+| 23 Dec (dev) | Pairing again with a computer of the same name and system replaces the old pairing | It forgot us, so the old one is dead |
+
+## 12. The Android app in detail (A6 and A7, not built yet)
+
+Package `com.zidarc.myfileshare`, minSdk 29, targetSdk 36. Copy the Gradle setup from `E:\GitProjects\Ishara-App\apps\android\app`
+(`compileSdk { version = release(37) { minorApiLevel = 2 } }`, R8 on, signing from a gitignored `keystore.properties`). Compose BOM
+2026.12.00, activity-compose 1.13.0, `play-services-code-scanner` 16.1.0; OkHttp 5.5.1 comes with `core`, but change it there
+from `okhttp-jvm` to `okhttp` first, or Android gets duplicate classes. Use a stable lifecycle version (2.12.0 was still an rc).
+`app/build.gradle.kts` is an empty placeholder now.
+
+**The engine is `core/Engine.kt`.** The app gives it a name, a state file, an `Inbox` (where files go) and a function that gets the
+events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `accept` / `dismiss`, `cancel` / `retry` / `force` / `clear`,
+`unpair`. It draws `Event.Changed(snapshot)`; `snapshot.computers` is sorted so the first one is the one to send to.
+
+| Part | How |
+|---|---|
+| Service | Foreground service of type `connectedDevice`, `START_STICKY`; also started by `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` |
+| Staying connected | Default-network callback → `engine.network(available, metered, moved)`; screen on or app opened → `engine.check()`; `AlarmManager.setAndAllowWhileIdle` about every 4 minutes → `engine.check()` |
+| Battery | `Event.Busy(true)` → a partial wake lock with a time limit, `Busy(false)` → release. Multicast lock only on Wi-Fi *without* a relay connection. Nothing else keeps the phone awake. |
+| Received text | `setPrimaryClip` + notification (Open if it is a link) |
+| Received files | MediaStore `Downloads/MyFileShare` with `IS_PENDING` until finished, so they can be resumed; throw `NoSpace` when they can't fit |
+| `Event.ClipImage` | Cache file + `FileProvider` address on the clipboard. Never in the list. |
+| Sending | Share sheet (one or many) with a Direct Share shortcut per computer; `ACTION_PROCESS_TEXT` "Send to laptop"; Quick Settings tile and a notification button that open an invisible activity to read the clipboard (only an app on screen may); pickers in the app |
+| Shared files | Copied into private storage first, because the permission to read them ends with the share. Accept only `content://`. Add a missing extension from the type. The engine deletes the copy when the laptop has it. |
+| Pairing | `https://<hub>/pair#k=` (App Link, needs `assetlinks.json`), `myfileshare://pair?hub=&k=` (from the website's button), and scanning inside the app. **Always** ask first, with the computer's name. |
+| Setup checklist | Notifications, battery "unrestricted", Vivo's Autostart and background power pages (known vivo/iqoo activities, else the app info page) |
+| Automatic copy (A7) | Opt-in accessibility service: on a "copied" sign (ClipboardOverlay window, or a click on copy/cut) it shows a 1×1 focusable `TYPE_ACCESSIBILITY_OVERLAY`, reads the clipboard and removes it. Text only; skip `EXTRA_IS_SENSITIVE`. |
+| Privacy | `allowBackup=false`. Diagnostics go to a file (Vivo drops app logs) and never contain what was sent. |
+| Look | `DESIGN.md`: Material 3, 48 dp targets, edge to edge, dark theme, large fonts |
+
+## 13. What is left, in order
+
+1. **Linux build** (A4). `gh run view 51249023676` shows the last run; `--log-failed` shows why it failed. Fix until "Try it on X11 and on
+   Wayland" passes, then `gh run download <id> -n linux -D release`. Start another with `gh workflow run linux.yml`.
+2. **Laptop app on Windows, not tried yet** (A4): clicking a notification, dropping files on the window (and its outline), the file dialogs,
+   the tray icon, "Start with the computer", pictures copied from other programs, and the encrypted line (`wss://`) to the live relay: all tests
+   so far used a local relay without TLS. Then the installer: `npx tauri build --bundles nsis`, install it, check notifications under our own name, "Send
+   to → Phone (MyFileShare)", and that uninstalling leaves no shortcut or start entry behind.
+3. **Kotlin engine against the Rust engine** (A5). Let `engine/examples/phone.rs` also play the laptop (role as an argument, print the code),
+   then a test in `apps/android/core` that starts it and goes through the real relay code (`wrangler dev`): pairing, text, clip, files both
+   ways, resume after a cut, Wi-Fi and relay. Skip it unless the example's path and the relay's address are given. Also send chunks with
+   wrong offsets: no other test covers that check. **Fix these first** (security review of `ab137f2`, 23 Dec, not fixed yet; files in `core/`):
+   - `Engine.kt:198` logs the parser's message, which can quote the state file. Log only the error's class.
+   - `Lan.kt:55` limits each read to 5 s, so a stranger can feed the hello byte by byte. Give the whole hello one deadline.
+   - `Peer.kt:65` counts half-open links of both kinds, so a stranger on the Wi-Fi can lock out the relay. Count per kind and drop the oldest
+     unproven Wi-Fi link instead of refusing the new one. Check whether the Rust engine has the same problem.
+   - `Peer.kt:47` stores the pairing key as plain text. Add `protect` / `unprotect` to `Config` like in Rust, backed by the Android Keystore,
+     and exclude the state from backup *and* device transfer.
+4. **Android app** (A6), then automatic copy (A7), as in section 12.
+5. **Whole system** (A8): Android 16 emulator + the real laptop app, the checklist in section 2, the budgets in section 6. Test dark theme and
+   large fonts with `adb shell cmd uimode night yes` and `font_scale 1.3`; read both settings first and put them back.
+6. **Packages** (A9). Release key: random password, never printed or committed, copy in `E:\env-backup\MyFileShare`. Its fingerprint goes into
+   `apps/hub/public/.well-known/assetlinks.json`, the APK into `apps/hub/public/MyFileShare.apk` (gitignored). Then `npm run deploy`, which
+   **replaces the live web app**; `public/sw.js` removes the old service worker. Look at the new site in a real browser first.
+7. **Audit** (A10), last: `docs/ai/AUDIT.md`, fixes, README (it still describes the web app), GitHub About (propose the text and ask first).
+
+**To tell me at the end:** installer, packages and APK are in `release/`; what could only be tried in an emulator (Vivo, Fedora, GNOME); the
+setup steps on the Vivo (Autostart, battery); remove the old home-screen icon; in Windows 11 "Send to" is under "Show more options"; GNOME hides
+the tray icon, so open the app again to get the window; what changed on this laptop (section 14); that commits carry a `Claude-Session:` line.
+
+## 14. Building and testing on this laptop
+
+- **Rust** 1.100.1 lives in `E:\DevCache` (user variables `RUSTUP_HOME`, `CARGO_HOME`, cargo on the PATH; set on 23 Dec). No rustfmt or
+  clippy. The server cut off the download of the Linux target once, so Linux code is checked in GitHub Actions only.
+- **Android:** `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`, `ANDROID_HOME=D:\Android\Sdk`, `GRADLE_USER_HOME=D:\Android\gradle-home`,
+  `ANDROID_AVD_HOME=D:\Android\avd`. The Android 16 image is installed (23 Dec). Make a new emulator, `ishara` belongs to another project;
+  it needs `-gpu swiftshader_indirect`.
+- **Tests:** `npm test -w apps/hub` · `cargo test -p engine --features phone` and `cargo test -p myfileshare` in `apps/desktop/src-tauri` ·
+  `npm test -w apps/desktop` · `gradlew :core:test` in `apps/android`.
+- **Builds:** `npx tauri build --debug --no-bundle` takes 30 s; a release build takes about 9 minutes the first time.
+- **Trying the laptop app without a phone:** `apps/desktop/test/README.md`.
+
+### Measured so far (23 Dec, Windows, debug build)
+
+| | Budget | Now |
+|---|---|---|
+| Window closed | ≤ 40 MB, 0% CPU | 1 process, 5 to 7 MB private (33 to 47 MB working set), 0.000 s CPU in 30 s |
+| Window open | | 7 processes, 123 MB private; all but one gone after closing |
+| Program | installer ≤ 10 MB | 5.6 MB (release, before packing) |
+| Reconnect after a restart | | both links within the same second (relay on this laptop) |
+| Windows Firewall | no prompt | no prompt, no rule |
