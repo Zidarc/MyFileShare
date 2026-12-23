@@ -11,3 +11,18 @@ dist/
 Thumbs.db
 test-results/
 playwright-report/
+.impeccable/
+
+# native builds
+target/
+build/
+.gradle/
+.kotlin/
+local.properties
+release/
+apps/hub/public/MyFileShare.apk
+
+# signing keys never go in git
+*.jks
+*.keystore
+keystore.properties

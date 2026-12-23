@@ -89,10 +89,15 @@ Text is at most 200,000 characters.
    lost link or a restart) it sets `resume: true` and waits for `go`.
 2. The receiver keeps what it has in a `.part` file. It writes a chunk only if its `offset` is exactly the next byte, ignores any
    other, and answers `ack` with the new total.
-3. The sender keeps at most **4 MiB** sent but not acked, over all files together.
+3. The sender picks the pace: on Wi-Fi 256 KiB chunks with at most **4 MiB** sent but not acked, on the relay 64 KiB chunks and
+   **1 MiB**, over all files together. (The relay has no brakes of its own, and a clipboard copy must not queue behind a big file.)
 4. When the last byte is written and the file is in its final place, the receiver answers `done`. An item it already has
    (it remembers finished ids) is answered with `done` right away.
 5. When the best link changes (Wi-Fi appears, or goes away), unfinished files are offered again on the new link with `resume`.
+   A file belongs to the link its latest `file` came on: chunks, `go` and `ack` for it on any other link are ignored.
+6. `name` is never used as a path. The receiver keeps what is after the last `/` or `\`, drops invisible direction characters,
+   replaces characters Windows forbids with `_`, avoids reserved names (`CON`, `NUL`...) and cuts it to 200 bytes. The exact rule
+   is the `names` list in the test vectors. A file that exists is never overwritten: the new one becomes `name (2).ext`.
 
 **Which link:** Wi-Fi if it is up, else the relay.
 

@@ -1,0 +1,124 @@
+{
+  "key": "AAAAAAAAAAAAAAAAAAAAAA",
+  "room": "839d010563e550c619a323d6578f3ae84a8ecd18ac82f9c4ba05de12f1c96772",
+  "lanId": "5319ae23af874735166a65b6f677d93f",
+  "phoneNonce": "EBESExQVFhcYGRobHB0eHw",
+  "laptopNonce": "oKGio6SlpqeoqaqrrK2urw",
+  "phoneToLaptop": "0c4823edeab551a0b2f61494c7957eef57f9d57033924106ffae219f004e0797",
+  "laptopToPhone": "b184c5af6f379f48a96faf096558186e28cfc80a28bbc3f648f02def6f7a5f8c",
+  "tag": "3a40b034",
+  "frames": [
+    {
+      "from": "phone",
+      "counter": 0,
+      "plain": "007b2274223a2274657874222c226964223a2230303131323233332d343435352d363637372d383839392d616162626363646465656666222c2274657874223a22d8b3d984d8a7d9852c2068656c6c6f227d",
+      "frame": "013a40b034abded3241a13b72e33958251b0f57c170259838c109363e059fd51c970a035f550267cf654cbd02bdf10150cccd9e3f32173b57112a0345d62aa822722dcf60002ff22c60413c7c2bf0fbde065c2e767aa81015230d3177b2f35ef73f47bef60d327"
+    },
+    {
+      "from": "phone",
+      "counter": 1,
+      "plain": "0100112233445566778899aabbccddeeff000000012a05f20068656c6c6f2c2070686f6e65",
+      "frame": "013a40b03410706c9517acd6ac0f0db93eb53b1ea3de52be1183dfe381462cc21d2a1d7ff864efa7f1203792ad5a067ca734a2cd785ca70ed137"
+    },
+    {
+      "from": "laptop",
+      "counter": 0,
+      "plain": "007b2274223a22646f6e65222c226964223a2230303131323233332d343435352d363637372d383839392d616162626363646465656666227d",
+      "frame": "013a40b0344d3f19433d833c3ddffa1f6883cb4c6a77d426770307f1925543d3d8e64f41ae5ad916e6477a86ef73bcafec90432069383a58227739cf99afab127a525df7824987b467fdcd9cf0c0"
+    }
+  ],
+  "chunk": {
+    "id": "00112233-4455-6677-8899-aabbccddeeff",
+    "offset": 5000000000,
+    "data": "68656c6c6f2c2070686f6e65",
+    "bytes": "0100112233445566778899aabbccddeeff000000012a05f20068656c6c6f2c2070686f6e65"
+  },
+  "probe": {
+    "nonce": "404142434445464748494a4b4c4d4e4f",
+    "port": 47530,
+    "ask": "4d46533f404142434445464748494a4b4c4d4e4faf7676c33d763927c52401c424dc7c74",
+    "answer": "4d465321b9aaed9bf9a298e51c70ab866b7aa6881fdd"
+  },
+  "names": [
+    [
+      "photo.jpg",
+      "photo.jpg"
+    ],
+    [
+      "تصویر.jpg",
+      "تصویر.jpg"
+    ],
+    [
+      "..\\..\\Startup\\x.exe",
+      "x.exe"
+    ],
+    [
+      "/etc/passwd",
+      "passwd"
+    ],
+    [
+      "folder/",
+      "file"
+    ],
+    [
+      "",
+      "file"
+    ],
+    [
+      "..",
+      "file"
+    ],
+    [
+      ".bashrc",
+      "_bashrc"
+    ],
+    [
+      "CON.txt",
+      "_CON.txt"
+    ],
+    [
+      "nul",
+      "_nul"
+    ],
+    [
+      "com1.tar.gz",
+      "_com1.tar.gz"
+    ],
+    [
+      "console.log",
+      "console.log"
+    ],
+    [
+      "what?.txt",
+      "what_.txt"
+    ],
+    [
+      "a:b|c.txt",
+      "a_b_c.txt"
+    ],
+    [
+      "tab\there.txt",
+      "tab_here.txt"
+    ],
+    [
+      "trailing. . ",
+      "trailing"
+    ],
+    [
+      "photo‮gpj.exe",
+      "photogpj.exe"
+    ],
+    [
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.jpg",
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.jpg"
+    ],
+    [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    [
+      "a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ]
+  ]
+}

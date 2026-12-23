@@ -6,12 +6,10 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "types": "wrangler types",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
     "wrangler": "^4.171.0"
-  },
-  "dependencies": {
-    "@myfileshare/protocol": "*"
   }
 }
