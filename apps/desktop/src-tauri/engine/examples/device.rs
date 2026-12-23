@@ -18,6 +18,7 @@ fn main() {
         hub: link.clone(),
         state_file: folder.join("state.json"),
         downloads: folder.join("downloads"),
+        clips: folder.join("clips"),
         listen: std::env::var_os("NO_WIFI").is_none(),
         protect: |key| key.to_vec(),
         unprotect: |key| Some(key.to_vec()),

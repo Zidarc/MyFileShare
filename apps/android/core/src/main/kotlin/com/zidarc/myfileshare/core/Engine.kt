@@ -61,7 +61,7 @@ data class Joining(val step: Step, val computer: String? = null) {
  */
 class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
     class Config(
-        val name: String, val version: String, val state: File, val inbox: Inbox, val port: Int = 47530, val addresses: () -> List<String> = Lan::addresses,
+        val name: String, val version: String, val state: File, val inbox: Inbox, val port: Int = 47530, val addresses: () -> List<String> = ::localAddresses,
         /** Encrypts the pairing keys for the disk, in a way only this phone can undo. */
         val protect: (ByteArray) -> ByteArray, val unprotect: (ByteArray) -> ByteArray?,
         /** Tests divide the time limits by this. */
@@ -78,6 +78,9 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         rejectedExecutionHandler = ThreadPoolExecutor.DiscardPolicy() // what still arrives after stop() doesn't matter
     }
     private val peers = mutableListOf<Peer>()
+
+    /** Computers whose key didn't open. Kept as they are, because a phone's key store can fail for a moment. */
+    private val locked = mutableListOf<JSONObject>()
     private var lan: Lan? = null
     private var code: Code? = null
     internal var hasNetwork = true
@@ -123,6 +126,14 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
 
     /** The user copied something: put it on the clipboard of the computers. */
     fun copied(text: String) = step { if (textFits(text)) peers.forEach { it.copy(text) } }
+
+    /**
+     * The same for a picture, which only goes over Wi-Fi. The file must be ours: it is deleted afterwards.
+     * shortcut: only one computer gets it; make a copy for each when somebody uses two at the same time.
+     */
+    fun copied(picture: File) = step {
+        peers.filter { it.best()?.kind == Kind.WIFI }.maxByOrNull { it.seen }?.copy(picture) ?: picture.delete()
+    }
     fun cancel(id: UUID) = step { peers.forEach { it.cancel(id) } }
     fun retry(id: UUID) = step { peers.forEach { it.retry(id) } }
 
@@ -134,15 +145,22 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
 
     /** The default network changed. `moved`: it is another one than before, so old connections can't work any more. */
     fun network(available: Boolean, metered: Boolean, moved: Boolean) = step {
+        val back = available && !hasNetwork
         hasNetwork = available
         this.metered = metered
-        if (moved && available) {
+        if (available && (moved || back)) {
             peers.forEach(Peer::moved)
             code?.relay?.restart()
         }
         peers.forEach(Peer::tellInfo)
         changed()
     }
+
+    /** The phone joined or left a Wi-Fi, even one without internet: tell the computers where they find it. */
+    fun addressesChanged() = step { peers.forEach(Peer::tellInfo) }
+
+    /** Call [check] when this many milliseconds passed, even if the phone sleeps. */
+    val rest: Long get() = byLanId.values.minOfOrNull { it.relay.rest.millis } ?: Rest.LONG
 
     /** Are the connections still good? Called when somebody looks, and now and then to keep them alive. */
     fun check() = step { peers.forEach(Peer::check) }
@@ -200,7 +218,8 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         if (!config.state.exists()) return
         try {
             val computers = JSONObject(config.state.readText()).getJSONArray("computers")
-            for (i in 0 until computers.length()) peers += Peer.from(this, computers.getJSONObject(i)) ?: continue
+            for (i in 0 until computers.length()) computers.getJSONObject(i).let { json -> Peer.from(this, json)?.let(peers::add) ?: locked.add(json) }
+            if (locked.isNotEmpty()) log("${locked.size} pairing(s) can't be opened on this phone")
         } catch (e: JSONException) {
             // Keep the unreadable file for a look, and start fresh instead of not starting at all.
             log("could not read the state: ${e.javaClass.simpleName}") // its message may quote the file
@@ -213,7 +232,7 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         dirty = false
         val new = File(config.state.path + ".new")
         try {
-            new.writeText(JSONObject().put("computers", JSONArray(peers.map(Peer::toJson))).toString())
+            new.writeText(JSONObject().put("computers", JSONArray(peers.map(Peer::toJson) + locked)).toString())
             if (!new.renameTo(config.state)) { // Windows, in tests, doesn't replace
                 config.state.delete()
                 new.renameTo(config.state)

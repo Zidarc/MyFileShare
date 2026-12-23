@@ -207,6 +207,26 @@ class EngineTest {
         Thread.sleep(300)
         assertTrue(phone.now.computers.isEmpty())
         assertFailsWith<IOException> { Laptop(port) } // nobody listens
+        // But if it was only a hiccup of this phone's key store, the pairing is still there next time.
+        phone.restarted().until("the computer again") { it.computers.size == 1 }.also { phone.engine.stop() }
+    }
+
+    @Test fun `the pause between checks grows while it works and shrinks when a connection died`() {
+        var now = 0L
+        val rest = Rest { now }
+        assertEquals(Rest.SHORT, rest.millis)
+        repeat(3) { now += 1000; rest.alive() } // busy: says nothing about silence
+        assertEquals(Rest.SHORT, rest.millis)
+        now += rest.millis; rest.alive()
+        assertEquals(Rest.SHORT * 3 / 2, rest.millis)
+        repeat(9) { now += rest.millis; rest.alive() }
+        assertEquals(Rest.LONG, rest.millis)
+        now += rest.millis; rest.dead()
+        assertEquals(Rest.LONG * 2 / 3, rest.millis)
+        repeat(9) { now += rest.millis; rest.alive() }
+        assertEquals(Rest.LONG * 2 / 3, rest.millis, "doesn't try what failed")
+        rest.reset()
+        assertEquals(Rest.SHORT, rest.millis)
     }
 
     @Test fun `the list stays short, and the key is never on the disk`() = with(phone()) { phone ->

@@ -49,6 +49,8 @@ pub struct Config {
     pub hub: String,
     pub state_file: PathBuf,
     pub downloads: PathBuf,
+    /// Pictures that are only meant for the clipboard. Whoever owns the folder cleans it up.
+    pub clips: PathBuf,
     /// Accept direct connections (they are always tried when dialling).
     #[cfg(feature = "phone")]
     pub listen: bool,
@@ -67,6 +69,8 @@ pub enum Event {
     Unpaired,
     /// An automatic clipboard copy from the other device.
     Clip(String),
+    /// The same for a picture.
+    ClipImage(PathBuf),
     /// Finished: one text, one file, or all files of a batch.
     Received(Vec<Item>),
     Failed(Item),
@@ -945,7 +949,9 @@ impl Engine {
         if let Some(slot) = self.slots.iter().find(|s| s.item.id == id) {
             let item = slot.item.clone();
             self.log(format!("{} failed: {why:?}", if item.sent { "sending" } else { "receiving" }));
-            (self.emit)(Event::Failed(item));
+            if !item.clip {
+                (self.emit)(Event::Failed(item)); // nobody asked for an automatic copy, so don't bother them
+            }
         }
     }
 
@@ -991,7 +997,7 @@ impl Engine {
             Some(at) => at,
             None => {
                 let new = Item::new(false, safe_name(&offer.name), offer.size);
-                self.slots.push(Item { id, batch: offer.batch, count: offer.count, ..new }.into());
+                self.slots.push(Item { id, batch: offer.batch, count: offer.count, clip: offer.clip, ..new }.into());
                 self.slots.len() - 1
             }
         };
@@ -1003,7 +1009,8 @@ impl Engine {
             State::Waiting | State::Moving => {}
         }
         slot.file = None;
-        let opened = open_part(&self.config.downloads, &mut slot.item, offer.resume);
+        let folder = if slot.item.clip { &self.config.clips } else { &self.config.downloads };
+        let opened = open_part(folder, &mut slot.item, offer.resume);
         self.dirty = true;
         self.changed = true;
         match opened {
@@ -1053,17 +1060,19 @@ impl Engine {
         slot.file = None; // Windows can't rename an open file
         slot.link = None;
         let part = slot.item.path.clone().unwrap_or_default();
-        let path = unique_path(&self.config.downloads, &slot.item.name);
+        let folder = if slot.item.clip { &self.config.clips } else { &self.config.downloads };
+        let path = unique_path(folder, &slot.item.name);
         if let Err(error) = fs::rename(&part, &path) {
             return self.give_up(link, id, &error);
         }
-        slot.item.path = Some(path);
+        slot.item.path = Some(path.clone());
         slot.item.state = State::Done;
         let item = slot.item.clone();
         self.say(link, Msg::Done { id });
         self.finished();
         self.save(); // before anything else can go wrong: they delete their copy when they hear "done"
         match item.batch {
+            _ if item.clip => (self.emit)(Event::ClipImage(path)),
             Some(batch) if item.count.unwrap_or(1) > 1 => {
                 let finished = self.slots.iter().filter(|s| s.item.batch == Some(batch) && !s.item.unfinished()).count();
                 if finished >= item.count.unwrap_or(1) {

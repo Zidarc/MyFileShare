@@ -232,6 +232,10 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         hurry()
     }
 
+    fun copy(picture: File) {
+        slots += Slot(Item(UUID.randomUUID(), sent = true, name = picture.name, size = picture.length(), ref = picture.path, clip = true))
+    }
+
     /** There is something to send: don't wait for the next planned attempt to connect. */
     private fun hurry() {
         if (best() == null) relay.check()
@@ -273,7 +277,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
             slot.item = item.copy(state = State.MOVING, offered = true, moved = slot.next)
             link.say(
                 "file", "id" to item.id, "name" to item.name, "size" to item.size, "resume" to true.takeIf { item.offered },
-                "batch" to item.batch, "count" to item.count,
+                "clip" to true.takeIf { item.clip }, "batch" to item.batch, "count" to item.count,
             )
             offered++
             engine.dirty()
@@ -373,14 +377,14 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     private fun fail(slot: Slot, why: String) {
         drop(slot, State.FAILED, why)
         engine.log("${if (slot.item.sent) "sending" else "receiving"} failed: $why")
-        engine.emit(Event.Failed(slot.item))
+        if (!slot.item.clip) engine.emit(Event.Failed(slot.item)) // nobody asked for an automatic copy, so don't bother them
     }
 
     /** Ends an item's life on the links and on the disk. */
     private fun drop(slot: Slot, state: State, why: String? = slot.item.why) {
         slot.detach()
         val item = slot.item
-        val keep = if (item.sent) state == State.FAILED else state == State.DONE // to try again, or because it's the user's file now
+        val keep = if (item.sent) state == State.FAILED && !item.clip else state == State.DONE // to try again, or because it's the user's file now
         if (!keep) item.ref?.let { if (item.sent) File(it).delete() else engine.inbox.reopen(it)?.delete() }
         slot.item = item.copy(state = state, why = why, ref = item.ref.takeIf { keep })
         engine.dirty()

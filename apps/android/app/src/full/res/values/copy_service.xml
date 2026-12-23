@@ -1,0 +1,4 @@
+<resources>
+    <string name="copy_service_summary">Copy on this phone, paste on your laptop</string>
+    <string name="copy_service">When you tap Copy in any app, MyFileShare reads the clipboard and puts it on the clipboard of your own laptop. It reacts only to copying: it doesn\'t read your screen and saves nothing. What a password manager marks as secret is never sent.\n\nSome banking apps don\'t like services like this one. If yours complains, switch this off: you can still send what you copied with one tap.</string>
+</resources>

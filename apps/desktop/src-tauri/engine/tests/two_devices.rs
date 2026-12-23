@@ -150,6 +150,7 @@ impl Disk {
             hub: self.hub.clone(),
             state_file: self.dir.join("state.json"),
             downloads: self.dir.join("downloads"),
+            clips: self.dir.join("clips"),
             listen: self.listen,
             protect: |key| key.iter().map(|b| b ^ 1).collect(),
             unprotect: |key| Some(key.iter().map(|b| b ^ 1).collect()),

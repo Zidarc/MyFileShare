@@ -113,16 +113,15 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
         }
     }
 
-    companion object {
-        /** Our addresses that a computer on the same network could dial. */
-        fun addresses(): List<String> = try {
-            NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
-                .flatMap { it.inetAddresses.asSequence() }.filterIsInstance<Inet4Address>().filter { it.isSiteLocalAddress }
-                .mapNotNull { it.hostAddress }.take(8).toList()
-        } catch (_: SocketException) {
-            emptyList()
-        }
-    }
+}
+
+/** Our addresses that a computer on the same network could dial. */
+fun localAddresses(): List<String> = try {
+    NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+        .flatMap { it.inetAddresses.asSequence() }.filterIsInstance<Inet4Address>().filter { it.isSiteLocalAddress }
+        .mapNotNull { it.hostAddress }.take(8).toList()
+} catch (_: SocketException) {
+    emptyList()
 }
 
 /** Writes frames in order on its own thread, so a slow network never holds up the engine. */

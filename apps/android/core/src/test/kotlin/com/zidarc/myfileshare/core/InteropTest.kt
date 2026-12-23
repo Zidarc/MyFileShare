@@ -119,6 +119,12 @@ class InteropTest {
         laptop.say("image ${picture.path}")
         assertContentEquals(noise(300_000), File(phone.event<Event.ClipImage>().ref).readBytes())
         assertTrue(phone.now.computers.single().items.none { it.size == 300_000L })
+        val photo = phone.outgoing("photo.png", noise(200_000, seed = 5))
+        phone.engine.copied(photo)
+        laptop.heard("ClipImage(")
+        assertContentEquals(noise(200_000, seed = 5), File(laptop.dir, "clips/photo.png").readBytes())
+        assertFalse(File(laptop.downloads, "photo.png").exists())
+        phone.until("the copy gone") { !photo.exists() && it.computers.single().items.none { it.name == "photo.png" } }
     }
 
     @Test fun `everything both ways over the internet`() = paired(wifi = false) { phone, laptop -> both(phone, laptop) }

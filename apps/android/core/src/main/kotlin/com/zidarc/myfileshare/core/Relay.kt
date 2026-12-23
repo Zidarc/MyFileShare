@@ -27,6 +27,7 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
     /** Worth keeping the processor awake for: about to work, or to fail. */
     val busy get() = pong != null || (!online && !closed && engine.hasNetwork && failures < 4)
 
+    val rest = Rest()
     private var socket: WebSocket? = null
     private var since = 0L
     private var failures = 0
@@ -51,6 +52,7 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
             private fun on(from: WebSocket, action: () -> Unit) = engine.step { if (from === socket) action() }
             override fun onOpen(webSocket: WebSocket, response: Response) = on(webSocket) {
                 online = true
+                rest.alive()
                 engine.log("$kind connected")
                 engine.changed()
             }
@@ -70,13 +72,17 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
             connect()
         } else if (online && pong == null) {
             open.send("ping")
-            pong = engine.later(PONG_WITHIN) { lost("no answer") }
+            pong = engine.later(PONG_WITHIN) {
+                rest.dead()
+                lost("no answer")
+            }
         }
     }
 
     /** The phone is on another network. The old connection can't work any more, so don't wait to find out. */
     fun restart() {
         if (socket != null) lost("another network")
+        rest.reset()
         failures = 0
         connect()
     }
@@ -115,6 +121,7 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
     private fun onText(text: String) {
         pong?.cancel(false)
         pong = null
+        rest.alive()
         val news = try { JSONObject(text) } catch (_: JSONException) { return } // "pong"
         if (news.optString("type") != "peer") return
         drop()
@@ -126,6 +133,7 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
     }
 
     private fun onFrame(frame: ByteArray) {
+        rest.alive()
         val hello = Hello.parse(frame)
         if (hello == null) {
             val open = link ?: return

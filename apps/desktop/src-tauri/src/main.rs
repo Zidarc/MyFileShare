@@ -172,6 +172,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         hub,
         state_file: data.join("state.json"),
         downloads: settings.folder.clone().unwrap_or_else(|| downloads.clone()),
+        clips: data.join("pasted"),
         protect: system::protect,
         unprotect: system::unprotect,
     };
@@ -240,6 +241,10 @@ fn on_event(app: &AppHandle, clipboard: &Clipboard, wanted: &Wanted, event: Even
             system::notify("Your phone disconnected from this computer".into(), "Click to connect a phone again.".into(), move || open_window(&app));
         }
         Event::Clip(text) => clipboard.put(Content::Text(text)),
+        Event::ClipImage(picture) => {
+            clean(picture.parent().expect("it is in our folder"));
+            clipboard.put(Content::Files(vec![picture]));
+        }
         Event::Received(items) => received(clipboard, items),
         Event::Failed(item) => {
             let app = app.clone();
