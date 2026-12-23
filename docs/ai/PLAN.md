@@ -147,14 +147,14 @@ Automatic clipboard copies are never written to disk and never appear in the his
 
 - [x] **M0 to M3: web prototype.** Pairing, relay, phone → laptop sharing. Replaced by the apps below.
 - [x] **A1: Protocol.** `docs/PROTOCOL.md` and test vectors. `89f287b`
-- [x] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker). `62226a7`. **Not deployed yet** (section 13).
+- [x] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker). `62226a7`. Online since 23 Dec 2026.
 - [x] **A3: Rust engine.** Session, hub link, Wi-Fi link, transfers with resume. 11 unit and 10 two-device tests. `f4c056d` to `ddefdd0`
 - [x] **A4: Laptop app** for Windows: tray, window, clipboard, notifications, "Send to", start with the computer. Linux is built but not finished (section 13).
 - [x] **A5: Kotlin engine.** Same protocol, same vectors, tested against a misbehaving computer and against the Rust engine through the real relay code.
 - [x] **A6: Phone app.** Service, start after a restart, share sheet, text menu, tile, notifications, setup checklist, screens.
 - [x] **A7: Automatic copy from the phone** (opt-in accessibility service, only in the `full` version).
 - [x] **A8: Whole system** on an Android 16 emulator + the real laptop app: the checklist in section 2, and the budgets (section 14).
-- [ ] **A9: Packages.** Windows installer and signed phone apps are done (`release/`). Left: relay and website deployed, Linux packages.
+- [ ] **A9: Packages.** Windows installer and signed phone apps are done (`release/`). The relay and the website are online. Left: Linux packages.
 - [x] **A10: Audit** ([`AUDIT.md`](AUDIT.md)), fixes, README.
 
 ## 8. Risks
@@ -255,13 +255,15 @@ events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `acc
 
 ## 13. What is left, in order
 
-1. **Deploy the relay and the website** (`npm run deploy`; needs a fresh `web` app in `apps/hub/public/MyFileShare.apk`). Until then the live
-   address still runs the old web app's relay, and the new apps can't pair over it. Going back: `npx wrangler rollback 84477d23-9ab7-4d86-9fa6-a45f9e685671`
-   in `apps/hub`. Then look at the pages, `/.well-known/assetlinks.json` and the download, and pair the real apps over it.
-2. **On the real phone** (Vivo V2434), what an emulator can't show: scanning the code, whether the copy service stays on, Vivo's Autostart
+1. **On the real phone** (Vivo V2434), what an emulator can't show: scanning the code, whether the copy service stays on, Vivo's Autostart
    page, a restart, a night without touching it, finding the phone on the home Wi-Fi without internet.
-3. **Linux** (the user's order, 23 Dec: Windows and phone first). The cloud build makes the packages and passes the unit tests; only the
+2. **Linux** (the user's order, 23 Dec: Windows and phone first). The cloud build makes the packages and passes the unit tests; only the
    try-out on X11 and Wayland fails (`gh run view 51249023676 --log-failed`). Start another with `gh workflow run linux.yml`.
+
+**Online since 23 Dec 2026:** relay and website, version `e3f5216f-4943-4faf-96f2-b04c186b1724`. Checked with the signed phone app (emulator) and the
+final Windows program: connecting through the link in the code, text and files both ways, copying by itself, laptop closed, phone restarted. To
+put a new version online: fresh `web` app into `apps/hub/public/MyFileShare.apk`, then `npm run deploy` in `apps/hub`. To go back:
+`npx wrangler rollback <version>`; the old web app was `84477d23-9ab7-4d86-9fa6-a45f9e685671`.
 
 ## 14. Building and testing on this laptop
 
@@ -277,4 +279,5 @@ events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `acc
 - **Trying the laptop app without a phone:** `apps/desktop/test/README.md`.
 
 **Measured on 23 Dec 2026** with the release builds, connected over Wi-Fi, one minute at rest: laptop 6.4 MB private memory and 16 ms of processor
-time (window open: 118 MB in 7 processes, 6 of them WebView2); phone (emulator, screen off) 29 MB, 0 ms, no wake lock. Installer 2.2 MB, phone app 3.1 MB.
+time (window open: 118 MB in 7 processes, 6 of them WebView2); phone (emulator, screen off) 29 MB, 0 ms, no wake lock. Installer 2.2 MB, phone app 3.1 MB. A text over the live relay is confirmed after
+0.35 to 0.41 s.
