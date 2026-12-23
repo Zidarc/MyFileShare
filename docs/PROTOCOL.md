@@ -106,7 +106,8 @@ Text is at most 200,000 characters.
 **Mobile data:** on the relay, if either side said `metered`, files over 25 MB wait until that changes or the user says "send anyway".
 
 **Dead link:** an answer is due (`done`, `ack`, `go`, `pong`) and nothing at all has arrived for 10 s on Wi-Fi or 20 s on the
-relay → close the link and use the other one.
+relay → close the link and use the other one. While receiving a file no answer is due, so after the same silence
+send `ping` first; then one is.
 
 ## 7. Pairing
 

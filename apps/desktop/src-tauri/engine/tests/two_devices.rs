@@ -108,7 +108,7 @@ impl Relay {
         let mut all = sockets.lock().unwrap();
         if all.get(&(room.clone(), role)).is_some_and(|s| s.0 == me) {
             all.remove(&(room.clone(), role));
-            if let Some((_, there)) = all.get(&(room, other)) {
+            if let Some((_, there)) = all.get(&(room, other)).filter(|_| !self.frozen.load(Relaxed)) {
                 let _ = there.send(peer(false));
             }
         }
@@ -291,6 +291,18 @@ async fn an_interrupted_file_carries_on_where_it_stopped() {
     let used = relay.bytes.load(Relaxed) - before;
     assert!(used < 16_000_000, "sent {used} bytes for a 12 MB file, so it started over");
     assert_eq!(phone.downloads(), ["video.mp4"]);
+}
+
+#[tokio::test]
+async fn a_sender_that_vanishes_is_noticed_too() {
+    let relay = Relay::new().await;
+    let (laptop, phone) = paired(&relay, false).await;
+    phone.engine.files(vec![phone.file("video.mp4", &noise(12_000_000))]);
+    laptop.until("some progress", |s| s.items.first().is_some_and(|i| i.moved > 1_000_000)).await;
+    relay.frozen.store(true, Relaxed); // from now on nobody tells the laptop anything
+    relay.down.store(true, Relaxed);
+    let _phone = phone.switch_off().await;
+    laptop.until("the file waiting", |s| s.items[0].state == State::Waiting && s.link != "internet").await;
 }
 
 #[tokio::test]

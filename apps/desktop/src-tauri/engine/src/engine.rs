@@ -304,7 +304,7 @@ struct Link {
     up: bool,
     peer: Info,
     pinged: bool,
-    /// They owe us an answer until then.
+    /// If nothing at all arrives until then, the link counts as dead.
     due: Option<Instant>,
 }
 
@@ -344,7 +344,7 @@ struct Code {
 struct Clip {
     id: Uuid,
     text: String,
-    since: Instant,
+    since: SystemTime, // it gets older while the computer sleeps, too
     link: Option<LinkId>,
 }
 
@@ -1100,7 +1100,7 @@ impl Engine {
             Cmd::Files(paths) => self.add_files(paths),
             Cmd::Clip(text) => {
                 if self.pairing.is_some() && text_fits(&text) {
-                    self.clip = Some(Clip { id: Uuid::new_v4(), text, since: Instant::now(), link: None });
+                    self.clip = Some(Clip { id: Uuid::new_v4(), text, since: SystemTime::now(), link: None });
                     self.hurry();
                 }
             }
@@ -1209,9 +1209,19 @@ impl Engine {
 
     fn on_time(&mut self) {
         let now = Instant::now();
-        for id in self.links.iter().filter(|l| l.due.is_some_and(|due| due <= now)).map(|l| l.id).collect::<Vec<_>>() {
-            self.log("no answer, giving up on this link".into());
-            self.close(id);
+        for at in (0..self.links.len()).rev() {
+            if self.links[at].due.is_none_or(|due| due > now) {
+                continue;
+            }
+            if self.owes_us(&self.links[at]) {
+                self.log("no answer, giving up on this link".into());
+                self.close(self.links[at].id);
+            } else {
+                // They were sending us something and went quiet. That may be fine, so ask.
+                let link = &mut self.links[at];
+                (link.pinged, link.due) = (true, None);
+                link.say(Msg::Ping);
+            }
         }
         if self.wifi.is_none() && self.wifi_at.is_some_and(|at| at <= now) {
             self.wifi_at = None;
@@ -1226,7 +1236,7 @@ impl Engine {
                 self.batch_received(batch);
             }
         }
-        self.clip.take_if(|clip| clip.since.elapsed() > CLIP_LIFE);
+        self.clip.take_if(|clip| clip.since.elapsed().unwrap_or_default() > CLIP_LIFE);
         if let Some(code) = self.code.as_mut().filter(|code| code.until <= now) {
             if code.joining.is_some() && !code.used {
                 code.until = now + Duration::from_secs(60); // its user is being asked right now
@@ -1238,19 +1248,22 @@ impl Engine {
         }
     }
 
-    /// After every step: note who owes us an answer, save, and tell the window.
+    /// Whether an answer from them is due on this link.
+    fn owes_us(&self, link: &Link) -> bool {
+        !link.up
+            || link.pinged
+            || self.clip.as_ref().is_some_and(|c| c.link == Some(link.id))
+            || self.slots.iter().any(|s| s.item.sent && s.link == Some(link.id))
+    }
+
+    /// After every step: note how long to wait for a sign of life, save, and tell the window.
     fn settle(&mut self, heard: Option<LinkId>) {
         let now = Instant::now();
-        for link in &mut self.links {
-            let waiting = !link.up
-                || link.pinged
-                || self.clip.as_ref().is_some_and(|c| c.link == Some(link.id))
-                || self.slots.iter().any(|s| s.item.sent && s.link == Some(link.id));
-            if !waiting {
-                link.due = None;
-            } else if link.due.is_none() || heard == Some(link.id) {
-                link.due = Some(now + link.kind.patience());
-            }
+        for at in 0..self.links.len() {
+            let link = &self.links[at];
+            let waiting = self.owes_us(link) || self.slots.iter().any(|s| s.link == Some(link.id));
+            let due = if heard == Some(link.id) { None } else { link.due };
+            self.links[at].due = waiting.then(|| due.unwrap_or(now + link.kind.patience()));
         }
         if self.dirty {
             self.save();
