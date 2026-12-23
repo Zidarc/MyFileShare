@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import com.zidarc.myfileshare.tryScreens
     val state by app.state.collectAsState()
     val now = state ?: return@Box // for a few milliseconds after the app starts
     var settings by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(now.computers.isEmpty()) { if (now.computers.isEmpty()) settings = false } // the next laptop starts at the beginning
     val joining = now.joining
     when {
         joining != null -> Join(joining)
@@ -65,7 +67,7 @@ import com.zidarc.myfileshare.tryScreens
 @Composable private fun Connect() {
     var problem by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
-    Message("Connect your laptop", problem.ifEmpty { "Open MyFileShare on your laptop. It shows a code. Scan it once, and the two stay connected." }) {
+    Message("Connect your laptop", problem.ifEmpty { "Open MyFileShare on your laptop. It shows a code. Scan it once, and the two stay connected.\n\nNo code? Then your laptop still knows another phone, or this one from before. Tap Disconnect in its settings first." }) {
         Button("Scan the code", Modifier.fillMaxWidth(), Look.PRIMARY) { context.scan { problem = it } }
         if (problem.isNotEmpty()) Button("Open the camera", Modifier.fillMaxWidth()) { context.tryScreens(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
     }

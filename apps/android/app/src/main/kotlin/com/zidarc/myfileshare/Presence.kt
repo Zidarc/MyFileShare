@@ -22,7 +22,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 
 /** The phone lets go of a wake lock after this long, in case we ever forget to. Longer transfers ask again. */
-private const val AWAKE = 10 * 60_000L
+const val AWAKE = 10 * 60_000L
 
 /** Tells the engine what the phone is doing, and keeps the phone awake for it: as rarely and as briefly as possible. */
 class Presence(private val app: App) {
@@ -60,7 +60,8 @@ class Presence(private val app: App) {
         if (awake.isHeld && SystemClock.elapsedRealtime() - awakeSince > AWAKE / 2) busy(true)
     }
 
-    private fun lock(what: String) = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyFileShare:$what").apply { setReferenceCounted(false) }
+    /** Keeps the phone awake while it is held. */
+    fun lock(what: String) = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyFileShare:$what").apply { setReferenceCounted(false) }
 
     fun busy(busy: Boolean) {
         if (busy) {

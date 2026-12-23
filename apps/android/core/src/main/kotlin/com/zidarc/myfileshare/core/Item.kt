@@ -33,16 +33,24 @@ data class Item(
     val clip: Boolean = false,
     /** The other side may already have a part of it. */
     internal val offered: Boolean = false,
+    /** Taken off the list. We only remember it until they know that it is over. */
+    internal val gone: Boolean = false,
 ) {
     val unfinished get() = state == State.WAITING || state == State.MOVING
 
-    /** We gave up on it but they may still wait for the rest. Keep it until we could tell them. */
-    internal val untold get() = sent && offered && !unfinished && state != State.DONE
+    /** There is still something to send. */
+    val again get() = sent && (state == State.FAILED || state == State.STOPPED) && (text != null || ref != null)
+
+    /**
+     * We gave up on it but they may not know yet. Keep it until we could tell them. If they are the ones sending, that is when they
+     * offer it again: telling them earlier could cross with that offer, and it would look like a new file.
+     */
+    internal val untold get() = offered && !unfinished && state != State.DONE
 
     internal fun toJson(): JSONObject = JSONObject()
         .put("id", id.toString()).put("sent", sent).put("text", text).put("name", name).put("size", size).put("ref", ref)
         .put("batch", batch?.toString()).put("count", count).put("state", state.name).put("why", why).put("moved", moved).put("time", time)
-        .put("force", force).put("offered", offered)
+        .put("force", force).put("offered", offered).put("gone", gone)
 
     internal companion object {
         fun from(o: JSONObject): Item? {
@@ -52,7 +60,7 @@ data class Item(
                 id = o.uuid("id") ?: return null, sent = o.optBoolean("sent"), text = text("text"), name = o.optString("name"), size = o.optLong("size"),
                 ref = text("ref"), batch = o.uuid("batch"), count = o.optInt("count").takeIf { it > 0 },
                 state = if (state == State.MOVING) State.WAITING else state, why = text("why"), moved = o.optLong("moved"), time = o.optLong("time"),
-                force = o.optBoolean("force"), offered = o.optBoolean("offered"),
+                force = o.optBoolean("force"), offered = o.optBoolean("offered"), gone = o.optBoolean("gone"),
             )
         }
     }

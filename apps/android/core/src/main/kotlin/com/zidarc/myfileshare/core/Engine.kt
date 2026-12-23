@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -241,7 +242,10 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
         dirty = false
         val new = File(config.state.path + ".new")
         try {
-            new.writeText(JSONObject().put("computers", JSONArray(peers.map(Peer::toJson) + locked)).toString())
+            FileOutputStream(new).use {
+                it.write(JSONObject().put("computers", JSONArray(peers.map(Peer::toJson) + locked)).toString().toByteArray())
+                it.fd.sync() // or a power cut could leave us with an empty file
+            }
             if (!new.renameTo(config.state)) { // Windows, in tests, doesn't replace
                 config.state.delete()
                 new.renameTo(config.state)
@@ -299,7 +303,7 @@ class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
                 Kind.RELAY -> Connection.INTERNET
                 else -> if (peer.relay.online) Connection.AWAY else Connection.OFFLINE
             }
-            Computer(peer.id, peer.name, peer.os, link, peer.outdated, peer.metered, peer.slots.map { it.item }.filterNot { it.clip }.reversed())
+            Computer(peer.id, peer.name, peer.os, link, peer.outdated, peer.metered, peer.slots.map { it.item }.filterNot { it.clip || it.gone }.reversed())
         },
         code?.let { Joining(it.step, it.computer) },
     )

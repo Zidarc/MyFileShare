@@ -33,6 +33,7 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
     private var failures = 0
     private var retry: Future<*>? = null
     private var pong: Future<*>? = null
+    private var heard = 0L
     private var closed = false
     private var link: Link? = null
     private var nonce = random(16)
@@ -72,10 +73,16 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
             connect()
         } else if (online && pong == null) {
             open.send("ping")
-            pong = engine.later(PONG_WITHIN) {
-                rest.dead()
-                lost("no answer")
-            }
+            awaitPong()
+        }
+    }
+
+    private fun awaitPong() {
+        val since = now()
+        pong = engine.later(PONG_WITHIN / engine.config.hurry) {
+            if (heard > since) return@later awaitPong() // it works, but the answer waits behind what is moving
+            rest.dead()
+            lost("no answer")
         }
     }
 
@@ -134,6 +141,7 @@ internal class Relay(private val engine: Engine, private val hub: String, privat
 
     private fun onFrame(frame: ByteArray) {
         rest.alive()
+        heard = now()
         val hello = Hello.parse(frame)
         if (hello == null) {
             val open = link ?: return

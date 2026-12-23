@@ -244,13 +244,23 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     }
 
     fun copy(text: String) {
+        forgetCopy()
         clip = Clip(text)
         hurry()
     }
 
     fun copy(picture: File) {
+        forgetCopy()
         slots += Slot(Item(UUID.randomUUID(), sent = true, name = picture.name, size = picture.length(), ref = picture.path, clip = true))
     }
+
+    /** The user copied something else, so a copy that is still on its way is old news. */
+    private fun forgetCopy() {
+        clip = null
+        dropCopies { it.sent }
+    }
+
+    private fun dropCopies(which: (Item) -> Boolean) = slots.filter { it.item.clip && it.item.unfinished && which(it.item) }.forEach { drop(it, State.STOPPED) }
 
     /** There is something to send: don't wait for the next planned attempt to connect. */
     private fun hurry() {
@@ -267,7 +277,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
             }
         }
         // Tell them about files we stopped while there was no link.
-        for (slot in slots.filter { it.item.untold }) {
+        for (slot in slots.filter { it.item.sent && it.item.untold }) {
             slot.item = slot.item.copy(offered = false)
             link.say("stop", "id" to slot.item.id, "why" to (slot.item.why ?: "cancelled"))
             engine.dirty()
@@ -276,6 +286,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         var offered = slots.count { it.item.sent && it.item.text == null && it.link === link }
         for (slot in slots.filter { it.item.sent && it.item.unfinished && it.link !== link }) {
             val item = slot.item
+            if (item.clip && link.kind != Kind.WIFI) continue
             if (item.text != null) {
                 slot.link = link
                 link.say("text", "id" to item.id, "text" to item.text)
@@ -319,13 +330,15 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
 
     private fun onOffer(link: Link, id: UUID, m: JSONObject) {
         val size = m.optLong("size", -1)
+        val clip = m.optBoolean("clip")
+        if (clip && id == lastClip) return link.say("done", "id" to id) // they didn't hear the first one
         val slot = slots.find { it.item.id == id } ?: Slot(
-            Item(id, sent = false, name = safeName(m.optString("name")), size = size, batch = m.uuid("batch"), count = m.optInt("count").takeIf { it > 1 }, clip = m.optBoolean("clip")),
+            Item(id, sent = false, name = safeName(m.optString("name")), size = size, batch = m.uuid("batch"), count = m.optInt("count").takeIf { it > 1 }, clip = clip, offered = !clip),
         ).also { slots += it }
         val item = slot.item
         if (size < 0 || item.sent || item.size != size) return link.say("stop", "id" to id, "why" to "failed")
         if (item.state == State.DONE) return link.say("done", "id" to id)
-        if (!item.unfinished) return link.say("stop", "id" to id, "why" to "cancelled")
+        if (!item.unfinished) return refuse(link, slot, "cancelled")
         slot.detach()
         val resume = m.optBoolean("resume")
         val part = try {
@@ -360,6 +373,13 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         engine.log("could not write: $error")
         val why = if (error is NoSpace || "ENOSPC" in error.message.orEmpty()) "no space" else "failed"
         fail(slot, why)
+        refuse(link, slot, why)
+    }
+
+    /** Tells them that we don't want it any more. */
+    private fun refuse(link: Link, slot: Slot, why: String) {
+        slot.item = slot.item.copy(offered = false)
+        engine.dirty()
         link.say("stop", "id" to slot.item.id, "why" to why)
     }
 
@@ -368,13 +388,16 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         val ref = try { slot.part!!.finish() } catch (e: IOException) { return giveUp(link, slot, e) }
         slot.part = null
         slot.link = null
-        slot.item = slot.item.copy(state = State.DONE, ref = ref)
+        slot.item = slot.item.copy(state = State.DONE, ref = ref, gone = slot.item.clip)
         val item = slot.item
         trim()
         engine.save() // first: they delete their copy when they hear "done"
         link.say("done", "id" to item.id)
         when {
-            item.clip -> engine.emit(Event.ClipImage(ref))
+            item.clip -> {
+                lastClip = item.id
+                engine.emit(Event.ClipImage(ref))
+            }
             item.batch == null || item.count == null -> engine.emit(Event.Received(name, listOf(item)))
             slots.count { it.item.batch == item.batch && !it.item.unfinished } >= item.count -> batchReceived(item.batch)
             else -> batches[item.batch] = now() + 5_000
@@ -402,7 +425,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         val item = slot.item
         val keep = if (item.sent) state == State.FAILED && !item.clip else state == State.DONE // to try again, or because it's the user's file now
         if (!keep) item.ref?.let { if (item.sent) File(it).delete() else engine.inbox.reopen(it)?.delete() }
-        slot.item = item.copy(state = state, why = why, ref = item.ref.takeIf { keep })
+        slot.item = item.copy(state = state, why = why, ref = item.ref.takeIf { keep }, gone = item.gone || item.clip)
         engine.dirty()
     }
 
@@ -421,14 +444,14 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
 
     fun cancel(id: UUID) {
         val slot = slots.find { it.item.id == id && it.item.unfinished } ?: return
-        if (!slot.item.sent) slot.link?.say("stop", "id" to id, "why" to "cancelled")
+        if (!slot.item.sent) slot.link?.let { refuse(it, slot, "cancelled") }
         drop(slot, State.STOPPED) // the pump tells them if we were sending
     }
 
     fun retry(id: UUID) {
-        val slot = slots.find { it.item.id == id && it.item.sent && it.item.state == State.FAILED } ?: return
+        val slot = slots.find { it.item.id == id && it.item.again } ?: return
         val old = slot.item
-        slots -= slot
+        slot.item = old.copy(ref = null, gone = true) // the file belongs to the new one now
         slots += Slot(Item(UUID.randomUUID(), sent = true, text = old.text, name = old.name, size = old.size, ref = old.ref))
         engine.dirty()
         hurry()
@@ -443,7 +466,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     }
 
     fun clear() {
-        slots.filterNot { it.item.unfinished || it.item.untold }.forEach(::remove)
+        slots.filterNot { it.item.unfinished }.forEach { it.item = it.item.copy(gone = true) }
         engine.dirty()
     }
 
@@ -464,7 +487,10 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         for (batch in batches.filterValues { it <= now }.keys.toList()) {
             if (slots.any { it.item.batch == batch && it.item.state == State.MOVING }) batches[batch] = now + 5_000 else batchReceived(batch)
         }
-        clip?.let { if (System.currentTimeMillis() - it.since > CLIP_LIFE) clip = null }
+        val tooOld = System.currentTimeMillis() - CLIP_LIFE
+        clip?.let { if (it.since < tooOld) clip = null }
+        dropCopies { it.time < tooOld }
+        slots.filter { it.item.gone && !it.item.untold }.forEach(::remove)
     }
 
     /** Whether an answer from them is due on this link. */

@@ -28,8 +28,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +48,7 @@ enum class Look { PRIMARY, PLAIN, QUIET }
 
 @Composable fun Button(text: String, modifier: Modifier = Modifier, kind: Look = Look.PLAIN, icon: ImageVector? = null, onClick: () -> Unit) {
     val back = when (kind) { Look.PRIMARY -> look.amber; Look.PLAIN -> look.surface; Look.QUIET -> Color.Transparent }
-    Surface(onClick, modifier.defaultMinSize(minHeight = 48.dp), shape = Control, color = back, contentColor = if (kind == Look.PRIMARY) look.onAmber else look.ink, border = if (kind == Look.PLAIN) BorderStroke(1.dp, look.line) else null) {
+    Surface(onClick, modifier.semantics { role = Role.Button }.defaultMinSize(minHeight = 48.dp), shape = Control, color = back, contentColor = if (kind == Look.PRIMARY) look.onAmber else look.ink, border = if (kind == Look.PLAIN) BorderStroke(1.dp, look.line) else null) {
         Row(Modifier.padding(PaddingValues(horizontal = 14.dp, vertical = 8.dp)), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (icon != null) Icon(icon, null, Modifier.size(20.dp))
             Text(text, style = Type.strong, textAlign = TextAlign.Center)
@@ -55,7 +57,7 @@ enum class Look { PRIMARY, PLAIN, QUIET }
 }
 
 @Composable fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit) =
-    Surface(onClick, Modifier.size(48.dp), shape = Control, color = Color.Transparent, contentColor = look.muted) {
+    Surface(onClick, Modifier.semantics { role = Role.Button }.size(48.dp), shape = Control, color = Color.Transparent, contentColor = look.muted) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(24.dp)) }
     }
 

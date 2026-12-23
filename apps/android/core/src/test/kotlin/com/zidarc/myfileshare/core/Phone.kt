@@ -11,7 +11,7 @@ import kotlin.test.fail
 /** A phone for tests: the engine, a folder instead of Downloads, and everything it told. */
 internal class Phone(
     val dir: File = Files.createTempDirectory("mfs-phone").toFile(), private val port: Int = freePort(), open: (ByteArray) -> ByteArray? = ::flip,
-    private val addresses: List<String> = listOf("127.0.0.1"),
+    @Volatile var addresses: List<String> = listOf("127.0.0.1"),
 ) {
     val events = LinkedBlockingQueue<Event>()
     @Volatile var now = Snapshot()

@@ -127,6 +127,27 @@ class InteropTest {
         phone.until("the copy gone") { !photo.exists() && it.computers.single().items.none { it.name == "photo.png" } }
     }
 
+    @Test fun `a copied picture uses no mobile data when the computer is on another network now`() = paired(wifi = true) { phone, laptop ->
+        phone.engine.copied(phone.outgoing("copied.png", noise(40_000_000)))
+        val clips = File(laptop.dir, "clips")
+        while (clips.list().isNullOrEmpty()) Thread.sleep(1)
+        laptop.off()
+        clips.deleteRecursively()
+        // On another network, so it can't dial what it knew.
+        phone.addresses = emptyList()
+        File(laptop.dir, "state.json").run { writeText(readText().replace(Regex("\"addresses\":\\[[^]]*]"), "\"addresses\":[]")) }
+        val elsewhere = RealLaptop(laptop.dir, wifi = false)
+        try {
+            phone.until("the internet") { it.computers.single().link == Connection.INTERNET }
+            Thread.sleep(500)
+            assertTrue(clips.list().isNullOrEmpty(), "the picture went over the internet")
+            phone.engine.copied("newer")
+            elsewhere.heard("Clip(\"newer\")")
+        } finally {
+            elsewhere.off()
+        }
+    }
+
     @Test fun `everything both ways over the internet`() = paired(wifi = false) { phone, laptop -> both(phone, laptop) }
 
     @Test fun `files carry on after either side was off`() = paired(wifi = false) { phone, laptop ->

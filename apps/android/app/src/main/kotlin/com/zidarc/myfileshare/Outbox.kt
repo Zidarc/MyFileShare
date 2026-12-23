@@ -40,6 +40,7 @@ suspend fun App.send(computer: Computer, files: List<Uri>): String {
     }
     work.launch {
         val copies = mutableListOf<File>()
+        val awake = presence.lock("copying").apply { acquire(AWAKE) } // the screen may go off right after sharing
         try {
             withContext(Dispatchers.IO) { open.forEach { copies += toOutbox(it) } }
             engine.send(computer.id, copies)
@@ -49,6 +50,8 @@ suspend fun App.send(computer: Computer, files: List<Uri>): String {
             copies.forEach { it.delete() }
             val full = generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno == ENOSPC }
             Toast.makeText(this@send, if (full) "Not enough space on this phone to send that" else "That could not be read", Toast.LENGTH_LONG).show()
+        } finally {
+            awake.release()
         }
     }
     val what = if (open.size == 1) open[0].name else "${open.size} files"

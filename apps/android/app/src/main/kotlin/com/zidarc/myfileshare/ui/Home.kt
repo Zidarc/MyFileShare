@@ -192,7 +192,7 @@ private val PICTURE = Regex(".*\\.(jpe?g|png|gif|webp|bmp|heic|avif)", RegexOpti
                 if (row.waitsForWifi(computer.metered)) Button(if (row.sent) "Send now" else "Get it now", kind = Look.QUIET) { all(State.WAITING, action = engine::force) }
                 Button("Cancel", kind = Look.QUIET) { all(State.WAITING, State.MOVING, action = engine::cancel) }
             }
-            State.FAILED, State.STOPPED -> if (row.sent) Button("Try again", kind = Look.QUIET) { all(State.FAILED, State.STOPPED, action = engine::retry) }
+            State.FAILED, State.STOPPED -> if (row.items.any { it.again }) Button("Try again", kind = Look.QUIET) { row.items.filter { it.again }.forEach { engine.retry(it.id) } }
             State.DONE -> if (text != null) {
                 if (isLink(text)) Button("Open", kind = Look.QUIET) { context.show(Intent(Intent.ACTION_VIEW, Uri.parse(text.trim()))) }
                 Button("Copy", kind = Look.QUIET) { context.putOnClipboard(text) }
