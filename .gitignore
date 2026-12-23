@@ -21,6 +21,7 @@ build/
 local.properties
 release/
 apps/hub/public/MyFileShare.apk
+apps/hub/public/MyFileShare-Setup.exe
 
 # signing keys never go in git
 *.jks
