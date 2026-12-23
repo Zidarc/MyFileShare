@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "MyFileShare",
+  "version": "1.0.0",
+  "identifier": "com.zidarc.myfileshare",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "Zidarc",
+    "copyright": "MIT, Zidarc",
+    "category": "Utility",
+    "shortDescription": "Copy here, paste there",
+    "longDescription": "Moves copied text, photos and files between your Android phone and this computer by themselves.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "targets": ["nsis", "deb", "rpm", "appimage"],
+    "windows": { "nsis": { "installerHooks": "windows/hooks.nsh" } }
+  }
+}
