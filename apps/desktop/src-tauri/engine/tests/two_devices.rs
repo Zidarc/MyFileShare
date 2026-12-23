@@ -21,7 +21,7 @@ struct Relay {
     bytes: Arc<AtomicU64>,
     /// Pretend the internet is gone.
     down: Arc<AtomicBool>,
-    /// Send every frame that sets up a session twice, like a relay that turned bad.
+    /// Repeat a hello once the session it started is in use, like a relay that turned bad.
     replay: Arc<AtomicBool>,
     /// Every sealed frame it passed on.
     seen: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -69,6 +69,7 @@ impl Relay {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let me = NEXT.fetch_add(1, Relaxed);
         let mut cut = self.cut.subscribe();
+        let mut hello = None;
         {
             let mut all = sockets.lock().unwrap();
             all.insert((room.clone(), role), (me, tx.clone()));
@@ -91,11 +92,13 @@ impl Relay {
                     Some(Ok(Message::Binary(_))) if self.frozen.load(Relaxed) => {}
                     Some(Ok(Message::Binary(frame))) => {
                         self.bytes.fetch_add(frame.len() as u64, Relaxed);
-                        let twice = self.replay.load(Relaxed) && frame[0] == 0;
-                        if frame[0] == 1 && frame.len() < 1000 { self.seen.lock().unwrap().push(frame.to_vec()); }
+                        let sealed = frame[0] == 1;
+                        if sealed && frame.len() < 1000 { self.seen.lock().unwrap().push(frame.to_vec()); }
                         if let Some((_, there)) = sockets.lock().unwrap().get(&(room.clone(), other)) {
-                            for _ in 0..1 + twice as u8 { let _ = there.send(Message::Binary(frame.clone())); }
+                            let _ = there.send(Message::Binary(frame.clone()));
+                            if let Some(old) = hello.take_if(|_| sealed && self.replay.load(Relaxed)) { let _ = there.send(Message::Binary(old)); }
                         }
+                        if !sealed { hello = Some(frame); }
                     }
                     Some(Ok(_)) => {}
                     _ => break,
