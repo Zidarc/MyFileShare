@@ -147,15 +147,15 @@ Automatic clipboard copies are never written to disk and never appear in the his
 
 - [x] **M0 to M3: web prototype.** Pairing, relay, phone → laptop sharing. Replaced by the apps below.
 - [x] **A1: Protocol.** `docs/PROTOCOL.md` and test vectors. `89f287b`
-- [x] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker). `62226a7`. **Not deployed yet.**
+- [x] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker). `62226a7`. **Not deployed yet** (section 13).
 - [x] **A3: Rust engine.** Session, hub link, Wi-Fi link, transfers with resume. 11 unit and 10 two-device tests. `f4c056d` to `ddefdd0`
-- [ ] **A4: Laptop app.** *Works on Windows* (tried with a stand-in phone); what is left is in section 13.
+- [x] **A4: Laptop app** for Windows: tray, window, clipboard, notifications, "Send to", start with the computer. Linux is built but not finished (section 13).
 - [x] **A5: Kotlin engine.** Same protocol, same vectors, tested against a misbehaving computer and against the Rust engine through the real relay code.
-- [ ] **A6: Phone app.** Service, boot start, share sheet, text menu, tile, notifications, setup checklist, screens.
-- [ ] **A7: Automatic copy from the phone** (opt-in accessibility service).
-- [ ] **A8: Whole system** on an Android 16 emulator + the real laptop app: the checklist in section 2, and the budgets.
-- [ ] **A9: Packages.** Windows installer, Linux .deb / .rpm / AppImage, signed APK, relay and website deployed.
-- [ ] **A10: Audit**, fixes, README.
+- [x] **A6: Phone app.** Service, start after a restart, share sheet, text menu, tile, notifications, setup checklist, screens.
+- [x] **A7: Automatic copy from the phone** (opt-in accessibility service, only in the `full` version).
+- [x] **A8: Whole system** on an Android 16 emulator + the real laptop app: the checklist in section 2, and the budgets (section 14).
+- [ ] **A9: Packages.** Windows installer and signed phone apps are done (`release/`). Left: relay and website deployed, Linux packages.
+- [x] **A10: Audit** ([`AUDIT.md`](AUDIT.md)), fixes, README.
 
 ## 8. Risks
 
@@ -228,13 +228,10 @@ Automatic clipboard copies are never written to disk and never appear in the his
 | 23 Dec (dev) | Without the relay the laptop looks for the phone every 20 seconds, with it 4 times and then waits for word from the phone | Without internet nothing else can tell it. It was 60 seconds, and 36 seconds passed in a test. |
 | 23 Dec (dev) | The Windows installer is not on the website | Nothing needs it there; the phone app is, because the pairing page offers it |
 
-## 12. The Android app in detail (A6 and A7, not built yet)
+## 12. The Android app in detail
 
-Package `com.zidarc.myfileshare`, minSdk 29, targetSdk 36. Copy the Gradle setup from `E:\GitProjects\Ishara-App\apps\android\app`
-(`compileSdk { version = release(37) { minorApiLevel = 2 } }`, R8 on, signing from a gitignored `keystore.properties`). Compose BOM
-2026.12.00, activity-compose 1.13.0, `play-services-code-scanner` 16.1.0; OkHttp 5.5.1 comes with `core`, but change it there
-from `okhttp-jvm` to `okhttp` first, or Android gets duplicate classes. Use a stable lifecycle version (2.12.0 was still an rc).
-`app/build.gradle.kts` is an empty placeholder now.
+Package `com.zidarc.myfileshare`, minSdk 29, targetSdk 36. Two versions from the same code: `web` (downloaded from the website) and `full`
+(installed with a cable, has the copy service). Release builds are shrunk by R8 and signed with the key named in the gitignored `keystore.properties`.
 
 **The engine is `core/Engine.kt`.** The app gives it a name, a state file, an `Inbox` (where files go) and a function that gets the
 events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `accept` / `dismiss`, `cancel` / `retry` / `force` / `clear`,
@@ -243,13 +240,13 @@ events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `acc
 | Part | How |
 |---|---|
 | Service | Foreground service of type `connectedDevice`, `START_STICKY`; also started by `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` |
-| Staying connected | Default-network callback → `engine.network(available, metered, moved)`; screen on or app opened → `engine.check()`; `AlarmManager.setAndAllowWhileIdle` about every 4 minutes → `engine.check()` |
+| Staying connected | Default-network callback → `engine.network(available, metered, moved)`; screen on or app opened → `engine.check()`; `AlarmManager.setAndAllowWhileIdle` every 4 to 15 minutes → `engine.check()` |
 | Battery | `Event.Busy(true)` → a partial wake lock with a time limit, `Busy(false)` → release. Multicast lock only on Wi-Fi *without* a relay connection. Nothing else keeps the phone awake. |
 | Received text | `setPrimaryClip` + notification (Open if it is a link) |
 | Received files | MediaStore `Downloads/MyFileShare` with `IS_PENDING` until finished, so they can be resumed; throw `NoSpace` when they can't fit |
 | `Event.ClipImage` | Cache file + `FileProvider` address on the clipboard. Never in the list. |
 | Sending | Share sheet (one or many) with a Direct Share shortcut per computer; `ACTION_PROCESS_TEXT` "Send to laptop"; Quick Settings tile and a notification button that open an invisible activity to read the clipboard (only an app on screen may); pickers in the app |
-| Shared files | Copied into private storage first, because the permission to read them ends with the share. Accept only `content://`. Add a missing extension from the type. The engine deletes the copy when the laptop has it. |
+| Shared files | Copied into private storage first (`files/outbox/<id>/<name>`), because the permission to read them ends with the share. Accept only `content://`. Add a missing extension from the type. The engine deletes the copy when the laptop has it. |
 | Pairing | `https://<hub>/pair#k=` (App Link, needs `assetlinks.json`), `myfileshare://pair?hub=&k=` (from the website's button), and scanning inside the app. **Always** ask first, with the computer's name. |
 | Setup checklist | Notifications, battery "unrestricted", Vivo's Autostart and background power pages (known vivo/iqoo activities, else the app info page) |
 | Automatic copy (A7) | Opt-in accessibility service: on a "copied" sign (ClipboardOverlay window, or a click on copy/cut) it shows a 1×1 focusable `TYPE_ACCESSIBILITY_OVERLAY`, reads the clipboard and removes it. Text only; skip `EXTRA_IS_SENSITIVE`. |
@@ -258,43 +255,26 @@ events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `acc
 
 ## 13. What is left, in order
 
-1. **Linux: later** (the user's order, 23 Dec: Windows and phone first). The cloud build now makes the packages and passes the unit tests; only the
+1. **Deploy the relay and the website** (`npm run deploy`; needs a fresh `web` app in `apps/hub/public/MyFileShare.apk`). Until then the live
+   address still runs the old web app's relay, and the new apps can't pair over it. Going back: `npx wrangler rollback 84477d23-9ab7-4d86-9fa6-a45f9e685671`
+   in `apps/hub`. Then look at the pages, `/.well-known/assetlinks.json` and the download, and pair the real apps over it.
+2. **On the real phone** (Vivo V2434), what an emulator can't show: scanning the code, whether the copy service stays on, Vivo's Autostart
+   page, a restart, a night without touching it, finding the phone on the home Wi-Fi without internet.
+3. **Linux** (the user's order, 23 Dec: Windows and phone first). The cloud build makes the packages and passes the unit tests; only the
    try-out on X11 and Wayland fails (`gh run view 51249023676 --log-failed`). Start another with `gh workflow run linux.yml`.
-2. **Laptop app on Windows, not tried yet** (A4): clicking a notification, dropping files on the window (and its outline), the file dialogs,
-   the tray icon, "Start with the computer", pictures copied from other programs, and the encrypted line (`wss://`) to the live relay: all tests
-   so far used a local relay without TLS. Then the installer: `npx tauri build --bundles nsis`, install it, check notifications under our own name, "Send
-   to → Phone (MyFileShare)", and that uninstalling leaves no shortcut or start entry behind.
-3. ~~Kotlin engine against the Rust engine~~ (A5): done, 26 tests; `InteropTest.kt` says how to run the ones with the real laptop engine.
-4. **Android app** (A6), then automatic copy (A7), as in section 12.
-5. **Whole system** (A8): Android 16 emulator + the real laptop app, the checklist in section 2, the budgets in section 6. Test dark theme and
-   large fonts with `adb shell cmd uimode night yes` and `font_scale 1.3`; read both settings first and put them back.
-6. **Packages** (A9). Release key: random password, never printed or committed, copy in `E:\env-backup\MyFileShare`. Its fingerprint goes into
-   `apps/hub/public/.well-known/assetlinks.json`, the APK into `apps/hub/public/MyFileShare.apk` (gitignored). Then `npm run deploy`, which
-   **replaces the live web app**; `public/sw.js` removes the old service worker. Look at the new site in a real browser first.
-7. **Audit** (A10), last: `docs/ai/AUDIT.md`, fixes, README (it still describes the web app), GitHub About (propose the text and ask first).
-
-**To tell me at the end:** installer, packages and APK are in `release/`; what could only be tried in an emulator (Vivo, Fedora, GNOME); the
-setup steps on the Vivo (Autostart, battery); remove the old home-screen icon; in Windows 11 "Send to" is under "Show more options"; GNOME hides
-the tray icon, so open the app again to get the window; what changed on this laptop (section 14); that commits carry a `Claude-Session:` line.
 
 ## 14. Building and testing on this laptop
 
-- **Rust** 1.100.1 lives in `E:\DevCache` (user variables `RUSTUP_HOME`, `CARGO_HOME`, cargo on the PATH; set on 23 Dec). No rustfmt or
-  clippy. The server cut off the download of the Linux target once, so Linux code is checked in GitHub Actions only.
+- **Rust** 1.100.1 lives in `E:\DevCache` (user variables `RUSTUP_HOME`, `CARGO_HOME`, cargo on the PATH; set on 23 Dec). With
+  clippy, without rustfmt. The server cut off the download of the Linux target once, so Linux code is checked in GitHub Actions only.
 - **Android:** `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`, `ANDROID_HOME=D:\Android\Sdk`, `GRADLE_USER_HOME=D:\Android\gradle-home`,
-  `ANDROID_AVD_HOME=D:\Android\avd`. The Android 16 image is installed (23 Dec). Make a new emulator, `ishara` belongs to another project;
-  it needs `-gpu swiftshader_indirect`.
+  `ANDROID_AVD_HOME=D:\Android\avd`. The Android 16 image is installed (23 Dec). The emulator `mfs` is ours, `ishara` belongs to another project;
+  it needs `-gpu swiftshader_indirect`. The user's own phone may be plugged in: always name the emulator (`adb -s emulator-5554`).
 - **Tests:** `npm test -w apps/hub` · `cargo test -p engine --features phone` and `cargo test -p myfileshare` in `apps/desktop/src-tauri` ·
   `npm test -w apps/desktop` · `gradlew :core:test` in `apps/android`.
-- **Builds:** `npx tauri build --debug --no-bundle` takes 30 s; a release build takes about 9 minutes the first time.
+- **Builds:** `npx tauri build --debug --no-bundle` takes 40 s, the installer (`npx tauri build --bundles nsis`) about 5 minutes, both phone apps
+  (`gradlew :app:assembleFullRelease :app:assembleWebRelease`) about 6.
 - **Trying the laptop app without a phone:** `apps/desktop/test/README.md`.
 
-### Measured so far (23 Dec, Windows, debug build)
-
-| | Budget | Now |
-|---|---|---|
-| Window closed | ≤ 40 MB, 0% CPU | 1 process, 5 to 7 MB private (33 to 47 MB working set), 0.000 s CPU in 30 s |
-| Window open | | 7 processes, 123 MB private; all but one gone after closing |
-| Program | installer ≤ 10 MB | 5.6 MB (release, before packing) |
-| Reconnect after a restart | | both links within the same second (relay on this laptop) |
-| Windows Firewall | no prompt | no prompt, no rule |
+**Measured on 23 Dec 2026** with the release builds, connected over Wi-Fi, one minute at rest: laptop 6.4 MB private memory and 16 ms of processor
+time (window open: 118 MB in 7 processes, 6 of them WebView2); phone (emulator, screen off) 29 MB, 0 ms, no wake lock. Installer 2.2 MB, phone app 3.1 MB.
