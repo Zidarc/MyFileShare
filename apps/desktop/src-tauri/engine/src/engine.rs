@@ -607,7 +607,7 @@ impl Engine {
                 self.wifi_tries += 1;
                 // With the relay working and nothing found, the phone is simply on another network. It says so when that changes.
                 let relay_up = self.links.iter().any(|l| l.kind == Kind::Relay && l.up);
-                let wait = Duration::from_secs(5 << self.wifi_tries.min(4)).min(Duration::from_secs(60));
+                let wait = Duration::from_secs(5 << self.wifi_tries.min(2)); // 10 s, then every 20 s
                 self.wifi_at = (!relay_up || self.wifi_tries < WIFI_TRIES).then(|| Instant::now() + wait);
             }
             FromLink::Outdated => {
