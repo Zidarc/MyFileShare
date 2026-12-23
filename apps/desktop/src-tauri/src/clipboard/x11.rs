@@ -1,6 +1,7 @@
 //! A small X11 client for the clipboard. On X11 the clipboard is a conversation: the program that copied answers whoever wants
 //! to paste, for as long as it runs. So this both asks others and answers for what we put there.
 
+use super::QUIET;
 use super::linux::Offer;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -16,7 +17,7 @@ use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 
 x11rb::atom_manager! {
-    Atoms: AtomsCookie { CLIPBOARD, TARGETS, INCR, MYFILESHARE }
+    Atoms: AtomsCookie { CLIPBOARD, TARGETS, INCR, MYFILESHARE, }
 }
 
 /// Bigger answers are sent in pieces, as X11 asks for.
@@ -71,7 +72,18 @@ impl Board {
             let waiting = self.later.lock().unwrap().pop_front();
             let event = waiting.map_or_else(|| self.connection.wait_for_event(), Ok)?;
             match event {
-                Event::XfixesSelectionNotify(e) if e.owner != self.window && e.owner != NONE => on_change(self),
+                Event::XfixesSelectionNotify(e) if e.owner != self.window && e.owner != NONE => {
+                    std::thread::sleep(QUIET);
+                    let mut later = self.later.lock().unwrap();
+                    while let Some(event) = self.connection.poll_for_event()? {
+                        later.push_back(event);
+                    }
+                    let again = later.iter().any(|e| matches!(e, Event::XfixesSelectionNotify(_)));
+                    drop(later);
+                    if !again {
+                        on_change(self);
+                    }
+                }
                 Event::ClientMessage(_) => {
                     let new = next().into_iter().filter_map(|offer| Some((self.atom(offer.format)?, offer)));
                     offers.replace(new.collect());

@@ -3,7 +3,7 @@
 //! - everything else goes through X11, which GNOME mirrors its clipboard to, even on Wayland.
 
 use super::x11::Board;
-use super::{Content, Copied, PRIVATE, QUIET, Signal, Wanted, is_picture, load_picture};
+use super::{Content, Copied, PRIVATE, Signal, Wanted, is_picture, load_picture};
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -41,7 +41,6 @@ impl Clipboard {
                     thread::spawn(move || {
                         let on_change = |board: &Board| {
                             let Some(images) = wanted.now() else { return };
-                            thread::sleep(QUIET);
                             let copied = read(&board.formats(), images, false, |format| board.fetch(format));
                             copied.into_iter().for_each(|copied| on(Signal::Copied(copied)));
                         };
