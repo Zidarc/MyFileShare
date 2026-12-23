@@ -59,8 +59,14 @@ data class Joining(val step: Step, val computer: String? = null) {
  * The phone's side of MyFileShare: stays connected to the paired computers and moves things both ways. All of its state lives on
  * one thread, so nothing here needs locks. `emit` is called on that thread too, so it must be quick.
  */
-class Engine(private val config: Config, internal val emit: (Event) -> Unit) {
-    class Config(val name: String, val version: String, val state: File, val inbox: Inbox, val port: Int = 47530, val addresses: () -> List<String> = Lan::addresses)
+class Engine(internal val config: Config, internal val emit: (Event) -> Unit) {
+    class Config(
+        val name: String, val version: String, val state: File, val inbox: Inbox, val port: Int = 47530, val addresses: () -> List<String> = Lan::addresses,
+        /** Encrypts the pairing keys for the disk, in a way only this phone can undo. */
+        val protect: (ByteArray) -> ByteArray, val unprotect: (ByteArray) -> ByteArray?,
+        /** Tests divide the time limits by this. */
+        val hurry: Int = 1,
+    )
 
     internal val inbox get() = config.inbox
 
@@ -107,6 +113,8 @@ class Engine(private val config: Config, internal val emit: (Event) -> Unit) {
         http.dispatcher.executorService.shutdown()
         http.connectionPool.evictAll()
     }
+
+    internal val running get() = !loop.isTerminated
 
     fun send(computer: String, text: String) = step { if (textFits(text)) byLanId[computer]?.send(text) }
 
@@ -192,10 +200,10 @@ class Engine(private val config: Config, internal val emit: (Event) -> Unit) {
         if (!config.state.exists()) return
         try {
             val computers = JSONObject(config.state.readText()).getJSONArray("computers")
-            for (i in 0 until computers.length()) peers += Peer.from(this, computers.getJSONObject(i))
+            for (i in 0 until computers.length()) peers += Peer.from(this, computers.getJSONObject(i)) ?: continue
         } catch (e: JSONException) {
             // Keep the unreadable file for a look, and start fresh instead of not starting at all.
-            log("could not read the state: $e")
+            log("could not read the state: ${e.javaClass.simpleName}") // its message may quote the file
             config.state.renameTo(File(config.state.path + ".broken"))
         }
         byLanId = peers.associateBy { it.id }

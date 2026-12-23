@@ -13,7 +13,7 @@ MYFILESHARE_HOME='C:\somewhere\laptop' MYFILESHARE_HUB=http://127.0.0.1:8787 \
 
 # 3. a stand-in phone. It reads commands: text hi | clip hi | file C:\a.jpg|C:\b.jpg | bye
 CODE=$(node apps/desktop/test/cdp.mjs 9333 eval "window.__TAURI_INTERNALS__.invoke('view').then(v => v.code)" | tr -d '"')
-cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml -p engine --features phone --example phone -- "$CODE" /c/somewhere/phone
+cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml -p engine --features phone --example device -- phone /c/somewhere/phone "$CODE"
 
 # 4. look at it
 node apps/desktop/test/cdp.mjs 9333 shot window.png dark

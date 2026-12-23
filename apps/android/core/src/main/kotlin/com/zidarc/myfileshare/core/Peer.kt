@@ -22,8 +22,11 @@ private const val CLIP_LIFE = 10 * 60_000L
  * One paired computer: decides what goes over which link and remembers every item until the other side has it. The same rules
  * as in the laptop's engine (apps/desktop/src-tauri/engine). Everything here runs on the engine's thread.
  */
-internal class Peer(private val engine: Engine, val key: String, val hub: String, var name: String, var os: String) : Owner {
+internal class Peer(private val engine: Engine, val key: String, val hub: String, var name: String, var os: String, sealed: String? = null) : Owner {
     val id = lanId(key)
+
+    /** The key as it is on the disk. */
+    private val sealed = sealed ?: b64(engine.config.protect(key.toByteArray()))
     val slots = mutableListOf<Slot>()
     val relay = Relay(engine, hub, key, Kind.RELAY, this)
     var outdated = false
@@ -44,14 +47,19 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         var link: Link? = null
     }
 
-    fun toJson(): JSONObject = JSONObject().put("key", key).put("hub", hub).put("name", name).put("os", os).put("seen", seen)
+    fun toJson(): JSONObject = JSONObject().put("key", sealed).put("hub", hub).put("name", name).put("os", os).put("seen", seen)
         .put("items", JSONArray(slots.filterNot { it.item.clip }.map { it.item.toJson() }))
 
     companion object {
-        fun from(engine: Engine, o: JSONObject) = Peer(engine, o.getString("key"), o.getString("hub"), o.getString("name"), o.optString("os")).apply {
-            seen = o.optLong("seen")
-            val items = o.getJSONArray("items")
-            for (i in 0 until items.length()) Item.from(items.getJSONObject(i))?.let { slots += Slot(it) }
+        /** Null if the key can't be opened: this is a copy of another phone's data. */
+        fun from(engine: Engine, o: JSONObject): Peer? {
+            val sealed = o.getString("key")
+            val key = unb64(sealed)?.let(engine.config.unprotect)?.decodeToString() ?: return null
+            return Peer(engine, key, o.getString("hub"), o.getString("name"), o.optString("os"), sealed).apply {
+                seen = o.optLong("seen")
+                val items = o.getJSONArray("items")
+                for (i in 0 until items.length()) Item.from(items.getJSONObject(i))?.let { slots += Slot(it) }
+            }
         }
     }
 
@@ -62,7 +70,8 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     val busy get() = relay.busy || links.any { it.due != null }
 
     override fun opened(link: Link) {
-        if (links.count { !it.up } >= 8) return link.end() // nobody honest has that many half-open connections
+        // Anybody on the Wi-Fi can open these. A real computer proves itself at once, so the oldest of too many isn't one.
+        links.filter { it.kind == Kind.WIFI && !it.up }.let { if (it.size >= 8) close(it.first()) }
         links += link
         link.send(engine.info())
     }
@@ -70,8 +79,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     /** From the Wi-Fi, still sealed. */
     fun received(link: Link, frame: ByteArray) {
         if (link !in links) return
-        val plain = try { link.open(frame) } catch (_: GeneralSecurityException) { null } ?: return close(link)
-        heard(link, plain)
+        heard(link, try { link.open(frame) ?: return } catch (_: GeneralSecurityException) { return close(link) })
     }
 
     override fun heard(link: Link, plain: ByteArray) {
@@ -443,7 +451,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
     fun nextWake(): Long? {
         for (link in links) {
             if (!owed(link) && slots.none { it.link === link }) link.due = null
-            else if (link.due == null) link.due = now() + link.kind.patience
+            else if (link.due == null) link.due = now() + link.kind.patience / engine.config.hurry
         }
         return (links.mapNotNull { it.due } + batches.values).minOrNull()
     }

@@ -150,7 +150,7 @@ Automatic clipboard copies are never written to disk and never appear in the his
 - [x] **A2: Relay.** One socket per role, forwards sealed frames; small website; retires the PWA (including its service worker). `62226a7`. **Not deployed yet.**
 - [x] **A3: Rust engine.** Session, hub link, Wi-Fi link, transfers with resume. 11 unit and 10 two-device tests. `f4c056d` to `ddefdd0`
 - [ ] **A4: Laptop app.** *Works on Windows* (tried with a stand-in phone); what is left is in section 13.
-- [ ] **A5: Kotlin engine.** *Written, compiles* (`ab137f2`). The protocol part passes the shared vectors; the engine itself has no tests yet, see section 13.
+- [x] **A5: Kotlin engine.** Same protocol, same vectors, tested against a misbehaving computer and against the Rust engine through the real relay code.
 - [ ] **A6: Phone app.** Service, boot start, share sheet, text menu, tile, notifications, setup checklist, screens.
 - [ ] **A7: Automatic copy from the phone** (opt-in accessibility service).
 - [ ] **A8: Whole system** on an Android 16 emulator + the real laptop app: the checklist in section 2, and the budgets.
@@ -245,22 +245,13 @@ events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `acc
 
 ## 13. What is left, in order
 
-1. **Linux build** (A4). `gh run view 51249023676` shows the last run; `--log-failed` shows why it failed. Fix until "Try it on X11 and on
-   Wayland" passes, then `gh run download <id> -n linux -D release`. Start another with `gh workflow run linux.yml`.
+1. **Linux: later** (the user's order, 23 Dec: Windows and phone first). The cloud build now makes the packages and passes the unit tests; only the
+   try-out on X11 and Wayland fails (`gh run view 51249023676 --log-failed`). Start another with `gh workflow run linux.yml`.
 2. **Laptop app on Windows, not tried yet** (A4): clicking a notification, dropping files on the window (and its outline), the file dialogs,
    the tray icon, "Start with the computer", pictures copied from other programs, and the encrypted line (`wss://`) to the live relay: all tests
    so far used a local relay without TLS. Then the installer: `npx tauri build --bundles nsis`, install it, check notifications under our own name, "Send
    to → Phone (MyFileShare)", and that uninstalling leaves no shortcut or start entry behind.
-3. **Kotlin engine against the Rust engine** (A5). Let `engine/examples/phone.rs` also play the laptop (role as an argument, print the code),
-   then a test in `apps/android/core` that starts it and goes through the real relay code (`wrangler dev`): pairing, text, clip, files both
-   ways, resume after a cut, Wi-Fi and relay. Skip it unless the example's path and the relay's address are given. Also send chunks with
-   wrong offsets: no other test covers that check. **Fix these first** (security review of `ab137f2`, 23 Dec, not fixed yet; files in `core/`):
-   - `Engine.kt:198` logs the parser's message, which can quote the state file. Log only the error's class.
-   - `Lan.kt:55` limits each read to 5 s, so a stranger can feed the hello byte by byte. Give the whole hello one deadline.
-   - `Peer.kt:65` counts half-open links of both kinds, so a stranger on the Wi-Fi can lock out the relay. Count per kind and drop the oldest
-     unproven Wi-Fi link instead of refusing the new one. Check whether the Rust engine has the same problem.
-   - `Peer.kt:47` stores the pairing key as plain text. Add `protect` / `unprotect` to `Config` like in Rust, backed by the Android Keystore,
-     and exclude the state from backup *and* device transfer.
+3. ~~Kotlin engine against the Rust engine~~ (A5): done, 26 tests; `InteropTest.kt` says how to run the ones with the real laptop engine.
 4. **Android app** (A6), then automatic copy (A7), as in section 12.
 5. **Whole system** (A8): Android 16 emulator + the real laptop app, the checklist in section 2, the budgets in section 6. Test dark theme and
    large fonts with `adb shell cmd uimode night yes` and `font_scale 1.3`; read both settings first and put them back.

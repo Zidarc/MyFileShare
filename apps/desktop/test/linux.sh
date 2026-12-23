@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 root=$PWD
 target=$root/src-tauri/target
 app=$target/release/myfileshare
-phone=$(find "$target/debug" -name phone -path '*examples*' -type f -perm -u+x | head -1)
+phone=$(find "$target/debug" -name device -path '*examples*' -type f -perm -u+x | head -1)
 hub=http://127.0.0.1:8788
 
 fail() {
@@ -40,7 +40,7 @@ try() {
     echo "{\"pairing\":[[$bytes],{\"hub\":\"$hub\",\"name\":\"the other\",\"addresses\":[]}],\"items\":[]}" >"$work/$side/state.json"
   done
   mkfifo "$work/say"
-  "$phone" - "$work/phone" <"$work/say" >"$work/phone.txt" 2>&1 &
+  "$phone" phone "$work/phone" <"$work/say" >"$work/phone.txt" 2>&1 &
   exec 3>"$work/say"
   MYFILESHARE_HOME=$work/laptop MYFILESHARE_HUB=$hub "$app" --hidden &
   soon got 'link: "wifi"' || fail "they did not connect"

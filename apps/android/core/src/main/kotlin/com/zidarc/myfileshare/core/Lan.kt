@@ -13,30 +13,34 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 private const val MAX_HELLO = 1024
+private const val HELLO_WITHIN = 5_000L
 private const val MAX_STRANGERS = 16
 
 /** Waits for the computer on the same Wi-Fi. It dials and we listen, because Windows blocks incoming connections. */
 internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
     private val tcp = try { ServerSocket(wanted) } catch (_: IOException) { ServerSocket(0) }
     private val udp = try { DatagramSocket(wanted) } catch (_: IOException) { null } // without it, only the addresses it knows work
-    private val strangers = AtomicInteger()
+
+    /** Connected, but haven't said yet which computer they are. */
+    private val strangers = ArrayDeque<Socket>()
     val port = tcp.localPort
 
     init {
         thread(name = "wifi", isDaemon = true) {
             while (!tcp.isClosed) {
-                val socket = try { tcp.accept() } catch (_: IOException) { continue }
-                // Anybody on the network can connect. Until they prove who they are, only a few may wait at once.
-                if (strangers.incrementAndGet() > MAX_STRANGERS) {
-                    strangers.decrementAndGet()
-                    socket.close()
-                } else {
-                    thread(name = "wifi in", isDaemon = true) { serve(socket) }
+                val socket = try { tcp.accept() } catch (_: IOException) {
+                    Thread.sleep(100) // closed, or too many open files
+                    continue
                 }
+                // Anybody on the network can connect. A real computer says hello at once, so the oldest of too many isn't one.
+                synchronized(strangers) {
+                    strangers += socket
+                    if (strangers.size > MAX_STRANGERS) strangers.removeFirst().close()
+                }
+                thread(name = "wifi in", isDaemon = true) { serve(socket) }
             }
         }
         if (udp != null) thread(name = "wifi probe", isDaemon = true) { answerProbes(udp) }
@@ -48,13 +52,13 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
     }
 
     private fun serve(socket: Socket) {
-        var greeted = false
         var end = {}
+        val late = engine.later(HELLO_WITHIN / engine.config.hurry) { socket.close() } // for all of it: a time limit for each read could be stretched forever
         try {
             socket.tcpNoDelay = true
-            socket.soTimeout = 5_000
             val from = DataInputStream(socket.getInputStream())
             val hello = Hello.parse(read(from, MAX_HELLO)) ?: return
+            late.cancel(false)
             val computer = engine.byLanId[hello.id] ?: return
             val nonce = random(16)
             val out = Out(socket)
@@ -69,9 +73,7 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
             })
             end = { engine.step { computer.closed(link) } }
             engine.step { computer.opened(link) } // if they don't prove themselves soon, it closes the link
-            greeted = true
-            strangers.decrementAndGet()
-            socket.soTimeout = 0
+            synchronized(strangers) { strangers -= socket }
             while (true) {
                 val frame = read(from, MAX_FRAME)
                 engine.step { computer.received(link, frame) }
@@ -79,7 +81,8 @@ internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
         } catch (_: IOException) {
             // The normal way for a connection to end.
         } finally {
-            if (!greeted) strangers.decrementAndGet()
+            late.cancel(false)
+            synchronized(strangers) { strangers -= socket }
             socket.close()
             end()
         }

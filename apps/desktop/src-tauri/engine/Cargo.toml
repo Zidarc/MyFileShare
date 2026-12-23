@@ -31,5 +31,5 @@ libc = "0.2"
 engine = { path = ".", features = ["phone"] }
 
 [[example]]
-name = "phone"
+name = "device"
 required-features = ["phone"]

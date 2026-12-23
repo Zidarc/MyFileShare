@@ -33,7 +33,7 @@ jobs:
           mkdir -p ../dist && echo > ../dist/index.html
           cargo test -p engine --features phone
           cargo test -p myfileshare
-          cargo build -p engine --features phone --example phone
+          cargo build -p engine --features phone --example device
       - name: Packages
         working-directory: apps/desktop
         run: npx tauri build
