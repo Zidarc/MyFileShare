@@ -1,5 +1,12 @@
 # Handoff log (newest on top)
 
+## 2026-12-23 · dev + audit · Windows and Android apps finished; the relay still has to go live
+- **Done:** every finding of the audit (F1 to F22) and of a second review of the fixes (F23 to F27), each checked. Final builds from `8dc2efd`: `release/MyFileShare-Setup.exe`, `release/MyFileShare-full.apk`, `release/install-on-phone.ps1`, and the `web` app in `apps/hub/public/`. README rewritten, with screenshots and measured numbers. Tests: phone 39, laptop engine 32, laptop app 6, window 3, relay 4, all pass.
+- **Decisions:** every `stop` is followed by a `ping`, and only the `pong` proves that the other side heard it (`docs/PROTOCOL.md`). The laptop app respects "off" in the Task Manager, also after an update. `npm run deploy` refuses without the phone app in `public/`. The rest is in PLAN section 11.
+- **Open:** **the live address still runs the old web app's relay, so the new apps can't pair over it.** PLAN section 13 has the steps, the version to go back to, and what only a real phone can show (scanning, copy service on the vivo, restart, a night at rest).
+- **Rules:** commit messages are a plain description: no co-author, no session link. The user's phone may be plugged in, so always `adb -s emulator-5554`. The signing key is in `apps/android` (gitignored), with a copy in `E:\env-backup\MyFileShare`; without it no update installs over the app.
+- **Next:** dev should deploy the relay (`npm run deploy` in `apps/hub`), look at the website, pair the real apps, then fix what the user finds on the phone. After that Linux (`gh run view 51249023676 --log-failed`).
+
 ## 2026-12-23 · audit + dev · Windows and Android pair is built and audited, about half of the audit is fixed (stopped at the usage limit)
 - **Done:** laptop app with installer, phone app (flavours `full` = with copy service, `web` = without), relay, website, install script. `docs/ai/AUDIT.md` has 22 findings (F1 to F22). Fixed and checked: F1, F3, F5, F9, F11, and the laptop's half of F6, F7, F8, F10, F13, F14 (30 engine tests pass).
 - **How the phone's half goes** (same as `engine.rs` in `b09e0f4`): `Item.gone` hides an item and removes it at the end of a step unless `untold`; `untold` without `sent`, but the pump tells only about `sent` ones, received ones are answered when they are offered again; clips only over Wi-Fi, 10 minutes, newest only, `lastClip` also for pictures; `Relay.onFrame` extends the wait for the pong; `fd.sync()` before the rename in `Engine.save`.
