@@ -2119,6 +2119,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-winrt-notification",
  "uuid",
+ "windows-registry",
  "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",

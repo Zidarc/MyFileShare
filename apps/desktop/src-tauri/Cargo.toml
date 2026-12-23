@@ -27,6 +27,7 @@ uuid = { version = "1", features = ["serde", "v4"] }
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18", default-features = false }
 tauri-winrt-notification = "0.8"
+windows-registry = "0.6"
 windows-sys = { version = "0.61", features = [
   "Win32_Graphics_Gdi",
   "Win32_NetworkManagement_IpHelper",

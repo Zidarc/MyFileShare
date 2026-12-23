@@ -28,6 +28,17 @@ export function App() {
     return () => void listening.then((stop) => stop());
   }, []);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 10_000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // The next phone starts on the first page.
+  useEffect(() => {
+    if (view?.phone === null) setSettings(false);
+  }, [view?.phone]);
+
   if (!view) return null;
   return (
     <main className="flex h-full flex-col">

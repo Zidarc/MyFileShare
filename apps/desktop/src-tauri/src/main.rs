@@ -32,11 +32,13 @@ struct Settings {
     /// Put what is copied here on the phone.
     clipboard: bool,
     folder: Option<PathBuf>,
+    /// Staying connected is the point of this program, so it starts with the computer unless told otherwise.
+    autostart: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { clipboard: true, folder: None }
+        Settings { clipboard: true, folder: None, autostart: true }
     }
 }
 
@@ -142,12 +144,12 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     clean(&data.join("pasted"));
 
     let saved = engine::read_saved(&data.join("settings.json")).ok();
-    let settings: Settings = saved.as_ref().and_then(|json| serde_json::from_slice(json).ok()).unwrap_or_default();
-    if saved.is_none() && !cfg!(debug_assertions) {
-        // The first run. Staying connected is the point of this program, so it starts with the computer unless told otherwise.
-        if let Err(error) = app.autolaunch().enable() {
-            log(&format!("can't start with the computer: {error}"));
-        }
+    let settings: Settings = saved.and_then(|json| serde_json::from_slice(&json).ok()).unwrap_or_default();
+    // The first run, or a newer version was installed: that removes the entry.
+    if settings.autostart && !cfg!(debug_assertions) && !system::in_autostart(app)
+        && let Err(error) = app.autolaunch().enable()
+    {
+        log(&format!("can't start with the computer: {error}"));
     }
     let wanted = Arc::new(Wanted { share: settings.clipboard.into(), ..Wanted::default() });
 
@@ -514,6 +516,7 @@ fn set_clipboard(app: State<App>, on: bool) {
 fn set_autostart(handle: AppHandle, app: State<App>, on: bool) -> Answer {
     let launcher = handle.autolaunch();
     if on { launcher.enable() } else { launcher.disable() }.map_err(|e| e.to_string())?;
+    app.change(|s| s.autostart = on);
     app.autostart.store(on, Relaxed);
     Ok(())
 }

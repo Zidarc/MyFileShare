@@ -44,6 +44,7 @@ mod platform {
     use std::os::windows::process::CommandExt;
     use std::{process::Command, ptr::null, ptr::null_mut, slice};
     use tauri_winrt_notification::Toast;
+    use windows_registry::CURRENT_USER;
     use windows_sys::Win32::Foundation::{HANDLE, LocalFree};
     use windows_sys::Win32::NetworkManagement::IpHelper::{MIB_NOTIFICATION_TYPE, MIB_UNICASTIPADDRESS_ROW, NotifyUnicastIpAddressChange};
     use windows_sys::Win32::Networking::WinSock::AF_INET;
@@ -62,10 +63,21 @@ mod platform {
         let _ = Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn();
     }
 
+    /// Whether there is an entry that starts us with the computer. If the user switched us off in the Task Manager, there still is.
+    pub fn in_autostart(app: &tauri::AppHandle) -> bool {
+        let entry = CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Run").and_then(|run| run.get_string(&app.package_info().name));
+        entry.is_ok()
+    }
+
+    /// Windows refuses the whole notification because of one control character. A line break from Word is one.
+    fn printable(text: &str) -> String {
+        text.replace(|c: char| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'), " ")
+    }
+
     pub fn notify(title: String, body: String, on_click: impl Fn() + Send + 'static) {
         // Without an installer there is no shortcut with our id, and Windows shows nothing for unknown ids.
         let id = if cfg!(debug_assertions) { Toast::POWERSHELL_APP_ID } else { APP_ID };
-        let toast = Toast::new(id).title(&title).text1(&body).sound(None).on_activated(move |_| {
+        let toast = Toast::new(id).title(&printable(&title)).text1(&printable(&body)).sound(None).on_activated(move |_| {
             on_click();
             Ok(())
         });
@@ -111,6 +123,12 @@ mod platform {
             LocalFree(output.pbData.cast());
             Some(result)
         }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn notifications_get_only_what_windows_accepts() {
+        assert_eq!(printable("two\u{b}lines\0 \u{ffff}سلام 👋 <b>&amp;"), "two lines   سلام 👋 <b>&amp;");
     }
 
     #[cfg(test)]
@@ -161,6 +179,10 @@ mod platform {
         if let Some(folder) = path.parent() {
             let _ = open::that_detached(folder);
         }
+    }
+
+    pub fn in_autostart(app: &tauri::AppHandle) -> bool {
+        tauri_plugin_autostart::ManagerExt::autolaunch(app).is_enabled().unwrap_or(true)
     }
 
     pub fn notify(title: String, body: String, on_click: impl Fn() + Send + 'static) {
