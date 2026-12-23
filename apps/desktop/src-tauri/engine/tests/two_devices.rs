@@ -377,7 +377,7 @@ async fn either_side_can_cancel_and_nothing_is_left_behind() {
     relay.break_connections();
     let id = laptop.until("offline", |s| s.link == "offline").await.items[0].id;
     laptop.engine.cancel(id);
-    laptop.engine.remove(id);
+    laptop.engine.clear();
     relay.down.store(false, Relaxed);
     phone.until("stopped", |s| s.items[0].state == State::Stopped).await;
     assert!(phone.downloads().is_empty());

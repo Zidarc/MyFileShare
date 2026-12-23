@@ -61,6 +61,8 @@ pub struct Config {
 pub enum Event {
     /// Something in the snapshot is different.
     Changed,
+    /// Who is paired and how they are connected, see `Snapshot`.
+    Status { phone: Option<String>, link: &'static str },
     Paired(String),
     Unpaired,
     /// An automatic clipboard copy from the other device.
@@ -179,6 +181,8 @@ pub struct Snapshot {
     pub link: &'static str,
     /// The address to show as a QR code, while pairing.
     pub code: Option<String>,
+    /// Whether that code can work right now: pairing needs the internet once.
+    pub code_ready: bool,
     /// The phone that scanned the code and is waiting for its user to confirm.
     pub joining: Option<String>,
     pub metered: bool,
@@ -194,7 +198,6 @@ enum Cmd {
     Cancel(Uuid),
     Retry(Uuid),
     Force(Uuid),
-    Remove(Uuid),
     Clear,
     ShowCode,
     HideCode,
@@ -239,10 +242,7 @@ impl Handle {
     pub fn force(&self, id: Uuid) {
         self.send(Cmd::Force(id));
     }
-    /// Takes a finished item off the list. The file stays.
-    pub fn remove(&self, id: Uuid) {
-        self.send(Cmd::Remove(id));
-    }
+    /// Takes everything that is finished off the list. The files stay.
     pub fn clear(&self) {
         self.send(Cmd::Clear);
     }
@@ -336,6 +336,7 @@ struct Code {
     exchange: Option<Exchange>,
     /// It paired a phone. It only stays so the answer still gets out, and pairs nobody else.
     used: bool,
+    online: bool,
     until: Instant,
     _relay: Task,
 }
@@ -369,6 +370,8 @@ struct Engine {
     dirty: bool,
     changed: bool,
     shown: Instant,
+    /// The last status we told.
+    status: Option<(Option<String>, &'static str)>,
 }
 
 impl Engine {
@@ -376,7 +379,7 @@ impl Engine {
         let mut engine = Engine {
             config, emit, to_me, pairing: None, slots: vec![], links: vec![], relay: None, online: false, nudge: watch::Sender::new(()), code: None,
             wifi: None, wifi_at: None, wifi_tries: 0, clip: None, last_clip: None, batches: HashMap::new(), outdated: false, dirty: false,
-            changed: true, shown: Instant::now(),
+            changed: true, shown: Instant::now(), status: None,
         };
         engine.load();
         engine
@@ -556,7 +559,12 @@ impl Engine {
                     }
                 }
             }
-            FromLink::Relay { .. } => {}
+            FromLink::Relay { kind, online } => {
+                if let Some(code) = self.code.as_mut().filter(|_| kind == Kind::Code) {
+                    code.online = online;
+                    self.changed = true;
+                }
+            }
             FromLink::Open { link, kind, sealer, out } => {
                 let wanted = if kind == Kind::Code { self.code.is_some() } else { self.pairing.is_some() };
                 if !wanted {
@@ -706,7 +714,7 @@ impl Engine {
     fn new_code(&mut self, hub: String, key: String) {
         self.drop_code();
         let relay = self.relay_task(&hub, &key, Kind::Code);
-        self.code = Some(Code { key, hub, joining: None, exchange: None, used: false, until: Instant::now() + CODE_LIFE, _relay: relay });
+        self.code = Some(Code { key, hub, joining: None, exchange: None, used: false, online: false, until: Instant::now() + CODE_LIFE, _relay: relay });
         self.changed = true;
     }
 
@@ -1131,11 +1139,6 @@ impl Engine {
                     self.changed = true;
                 }
             }
-            Cmd::Remove(id) => {
-                self.slots.retain(|s| s.item.id != id || s.item.unfinished() || s.item.untold());
-                self.dirty = true;
-                self.changed = true;
-            }
             Cmd::Clear => {
                 self.slots.retain(|s| s.item.unfinished() || s.item.untold());
                 self.dirty = true;
@@ -1170,17 +1173,24 @@ impl Engine {
         }
     }
 
+    fn status(&self) -> (Option<String>, &'static str) {
+        let link = match self.best().map(|l| l.kind) {
+            Some(Kind::Wifi) => "wifi",
+            Some(_) => "internet",
+            None if self.online => "away",
+            None => "offline",
+        };
+        (self.pairing.as_ref().map(|p| p.name.clone()), link)
+    }
+
     fn snapshot(&self) -> Snapshot {
         let best = self.best();
+        let (phone, link) = self.status();
         Snapshot {
-            phone: self.pairing.as_ref().map(|p| p.name.clone()),
-            link: match best.map(|l| l.kind) {
-                Some(Kind::Wifi) => "wifi",
-                Some(_) => "internet",
-                None if self.online => "away",
-                None => "offline",
-            },
+            phone,
+            link,
             code: self.code.as_ref().filter(|c| !c.used).map(|c| format!("{}/pair#k={}", c.hub, c.key)),
+            code_ready: self.code.as_ref().is_some_and(|c| c.online),
             joining: self.code.as_ref().and_then(|c| c.joining.clone()),
             metered: best.is_some_and(|l| l.kind == Kind::Relay && l.peer.metered),
             outdated: self.outdated,
@@ -1244,6 +1254,12 @@ impl Engine {
         }
         if self.dirty {
             self.save();
+        }
+        let status = self.status();
+        if self.status.as_ref() != Some(&status) {
+            let (phone, link) = status.clone();
+            self.status = Some(status);
+            (self.emit)(Event::Status { phone, link });
         }
         if self.changed && now >= self.shown + SHOW_EVERY {
             self.changed = false;

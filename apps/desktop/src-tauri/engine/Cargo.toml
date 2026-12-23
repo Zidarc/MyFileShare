@@ -29,3 +29,7 @@ libc = "0.2"
 
 [dev-dependencies]
 engine = { path = ".", features = ["phone"] }
+
+[[example]]
+name = "phone"
+required-features = ["phone"]
