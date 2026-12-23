@@ -1,0 +1,152 @@
+package com.zidarc.myfileshare.core
+
+import java.io.BufferedOutputStream
+import java.io.Closeable
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+private const val MAX_HELLO = 1024
+private const val MAX_STRANGERS = 16
+
+/** Waits for the computer on the same Wi-Fi. It dials and we listen, because Windows blocks incoming connections. */
+internal class Lan(private val engine: Engine, wanted: Int) : Closeable {
+    private val tcp = try { ServerSocket(wanted) } catch (_: IOException) { ServerSocket(0) }
+    private val udp = try { DatagramSocket(wanted) } catch (_: IOException) { null } // without it, only the addresses it knows work
+    private val strangers = AtomicInteger()
+    val port = tcp.localPort
+
+    init {
+        thread(name = "wifi", isDaemon = true) {
+            while (!tcp.isClosed) {
+                val socket = try { tcp.accept() } catch (_: IOException) { continue }
+                // Anybody on the network can connect. Until they prove who they are, only a few may wait at once.
+                if (strangers.incrementAndGet() > MAX_STRANGERS) {
+                    strangers.decrementAndGet()
+                    socket.close()
+                } else {
+                    thread(name = "wifi in", isDaemon = true) { serve(socket) }
+                }
+            }
+        }
+        if (udp != null) thread(name = "wifi probe", isDaemon = true) { answerProbes(udp) }
+    }
+
+    override fun close() {
+        tcp.close()
+        udp?.close()
+    }
+
+    private fun serve(socket: Socket) {
+        var greeted = false
+        var end = {}
+        try {
+            socket.tcpNoDelay = true
+            socket.soTimeout = 5_000
+            val from = DataInputStream(socket.getInputStream())
+            val hello = Hello.parse(read(from, MAX_HELLO)) ?: return
+            val computer = engine.byLanId[hello.id] ?: return
+            val nonce = random(16)
+            val out = Out(socket)
+            out.put(Hello.frame(nonce))
+            if (hello.version != VERSION) {
+                engine.step { computer.outdated() }
+                return out.end()
+            }
+            val link = Link(Kind.WIFI, session(computer.key, Role.PHONE, nonce, hello.nonce), out::put, hangUp = {
+                out.end()
+                engine.later(2_000) { socket.close() } // in case it is stuck
+            })
+            end = { engine.step { computer.closed(link) } }
+            engine.step { computer.opened(link) } // if they don't prove themselves soon, it closes the link
+            greeted = true
+            strangers.decrementAndGet()
+            socket.soTimeout = 0
+            while (true) {
+                val frame = read(from, MAX_FRAME)
+                engine.step { computer.received(link, frame) }
+            }
+        } catch (_: IOException) {
+            // The normal way for a connection to end.
+        } finally {
+            if (!greeted) strangers.decrementAndGet()
+            socket.close()
+            end()
+        }
+    }
+
+    private fun read(from: DataInputStream, max: Int): ByteArray {
+        val length = from.readInt()
+        if (length !in 0..max) throw IOException("frame too long")
+        return ByteArray(length).also(from::readFully)
+    }
+
+    /** Computers that don't know our address ask the whole network. Only our own get an answer. */
+    private fun answerProbes(udp: DatagramSocket) {
+        val packet = DatagramPacket(ByteArray(64), 64)
+        while (!udp.isClosed) {
+            try {
+                packet.length = 64
+                udp.receive(packet)
+                val question = packet.data.copyOf(packet.length)
+                for (computer in engine.byLanId.values) {
+                    val nonce = checkProbeAsk(computer.key, question) ?: continue
+                    val answer = probeAnswer(computer.key, nonce, port)
+                    udp.send(DatagramPacket(answer, answer.size, packet.socketAddress))
+                }
+            } catch (_: IOException) {
+                Thread.sleep(100) // closed, or the network just went away
+            }
+        }
+    }
+
+    companion object {
+        /** Our addresses that a computer on the same network could dial. */
+        fun addresses(): List<String> = try {
+            NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+                .flatMap { it.inetAddresses.asSequence() }.filterIsInstance<Inet4Address>().filter { it.isSiteLocalAddress }
+                .mapNotNull { it.hostAddress }.take(8).toList()
+        } catch (_: SocketException) {
+            emptyList()
+        }
+    }
+}
+
+/** Writes frames in order on its own thread, so a slow network never holds up the engine. */
+private class Out(private val socket: Socket) {
+    private val queue = LinkedBlockingQueue<ByteArray>()
+
+    init {
+        thread(name = "wifi out", isDaemon = true) {
+            try {
+                val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 64 * 1024))
+                while (true) {
+                    val frame = queue.poll() ?: run { out.flush(); queue.take() }
+                    if (frame === END) break
+                    out.writeInt(frame.size)
+                    out.write(frame)
+                }
+                out.flush()
+            } catch (_: IOException) {
+                // The reading side notices too and tells the engine.
+            } finally {
+                socket.close()
+            }
+        }
+    }
+
+    fun put(frame: ByteArray) { queue.add(frame) }
+    fun end() { queue.add(END) }
+
+    private companion object { val END = ByteArray(0) }
+}
