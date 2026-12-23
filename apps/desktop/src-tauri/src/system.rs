@@ -4,18 +4,25 @@ use std::path::Path;
 
 pub const APP_ID: &str = "com.zidarc.myfileshare";
 
-/// Files that would run something when opened. We show those in their folder instead.
-const RUNS: [&str; 20] = [
-    "appimage", "bat", "cmd", "com", "cpl", "desktop", "exe", "hta", "jar", "js", "jse", "lnk", "msi", "ps1", "reg", "scr", "sh", "url", "vbs", "wsf",
+/// Files that can't run anything when opened. All others are only shown in their folder, because a received file may come from a
+/// stranger who sent it to the phone.
+const PASSIVE: [&str; 38] = [
+    "avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "tif", "tiff", "webp", // pictures
+    "3gp", "avi", "m4v", "mkv", "mov", "mp4", "webm", // videos
+    "aac", "amr", "flac", "m4a", "mp3", "ogg", "opus", "wav", // sound
+    "docx", "epub", "log", "md", "odp", "ods", "odt", "pdf", "pptx", "txt", "xlsx", "zip", // documents, none with macros
 ];
 
 pub fn open_file(path: &Path) {
-    let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-    if RUNS.contains(&extension.as_str()) {
-        reveal(path);
-    } else {
+    if is_passive(path) {
         let _ = open::that_detached(path);
+    } else {
+        reveal(path);
     }
+}
+
+fn is_passive(path: &Path) -> bool {
+    path.extension().is_some_and(|e| PASSIVE.contains(&e.to_string_lossy().to_lowercase().as_str()))
 }
 
 pub fn is_link(text: &str) -> bool {
@@ -43,7 +50,7 @@ mod platform {
     use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
     use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 
-    /// Lets Windows connect our notifications with the shortcut the installer made.
+    /// Lets Windows connect our notifications with the shortcut the installer made. ("Send to" is made by the installer too.)
     pub fn introduce() {
         let id: Vec<u16> = APP_ID.encode_utf16().chain([0]).collect();
         unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
@@ -121,9 +128,34 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::*;
-    use std::thread;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::{env, fs, io, thread};
 
-    pub fn introduce() {}
+    /// Adds "Send to phone" to the file managers of GNOME and KDE.
+    pub fn introduce() {
+        let Some(home) = env::var_os("HOME").map(PathBuf::from) else { return };
+        let Some(program) = env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| env::current_exe().ok()) else { return };
+        let (program, send, share) = (program.display(), crate::SEND, home.join(".local/share"));
+        let script = format!("#!/bin/sh\n# Made by MyFileShare\nexec \"{program}\" {send} \"$@\"\n");
+        let menu = format!(
+            "[Desktop Entry]\nType=Service\nMimeType=application/octet-stream;\nActions=send\n\n\
+             [Desktop Action send]\nName=Send to phone\nIcon=myfileshare\nExec=\"{program}\" {send} %F\n"
+        );
+        for (path, content) in [(share.join("nautilus/scripts/Send to phone"), script), (share.join("kio/servicemenus/myfileshare.desktop"), menu)] {
+            if fs::read_to_string(&path).is_ok_and(|now| now == content) {
+                continue;
+            }
+            let written: io::Result<()> = (|| {
+                fs::create_dir_all(path.parent().expect("it has one"))?;
+                fs::write(&path, content)?;
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+            })();
+            if let Err(error) = written {
+                crate::log(&format!("can't add {}: {error}", path.display()));
+            }
+        }
+    }
 
     pub fn reveal(path: &Path) {
         if let Some(folder) = path.parent() {
@@ -177,6 +209,13 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_that_can_run_is_opened() {
+        assert!(["a.jpg", "A.PDF", "b.tar.mp4"].iter().all(|f| is_passive(Path::new(f))));
+        let risky = ["a.exe", "a.jpg.exe", "a.settingcontent-ms", "a.html", "a.svg", "a.docm", "a.iso", "a.library-ms", "a", ".jpg"];
+        assert!(!risky.iter().any(|f| is_passive(Path::new(f))));
+    }
 
     #[test]
     fn only_whole_web_addresses_are_links() {

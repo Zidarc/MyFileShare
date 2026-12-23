@@ -24,7 +24,7 @@ const HUB: &str = "https://myfileshare.myfileshare-hub.workers.dev";
 /// Passed when the computer starts us, so no window pops up.
 const HIDDEN: &str = "--hidden";
 /// `myfileshare --send file...`, used by "Send to" in the file manager.
-const SEND: &str = "--send";
+pub const SEND: &str = "--send";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -101,7 +101,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, args, folder| launched(app, args, Path::new(&folder))))
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN]).build())
         .invoke_handler(generate_handler![
-            view, send_text, pick_files, paste, cancel, retry, force, clear, copy, open_item, reveal, set_clipboard, set_autostart, pick_folder, unpair
+            view, send_text, pick_files, paste, cancel, retry, force, clear, copy, open_item, reveal, set_clipboard, set_autostart, pick_folder, unpair, quit
         ])
         .setup(|app| {
             start(app.handle())?;
@@ -189,7 +189,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn computer_name() -> String {
-    let name = std::env::var("COMPUTERNAME").or_else(|_| fs::read_to_string("/etc/hostname")).unwrap_or_default();
+    let name = std::env::var("COMPUTERNAME").or_else(|_| fs::read_to_string("/proc/sys/kernel/hostname")).unwrap_or_default();
     if name.trim().is_empty() { "Laptop".into() } else { name.trim().into() }
 }
 
@@ -517,6 +517,11 @@ async fn pick_folder(handle: AppHandle, app: State<'_, App>) -> Answer {
         app.engine.downloads(folder);
     }
     Ok(())
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]

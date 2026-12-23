@@ -360,7 +360,12 @@ function Settings({ view, run, onBack }: { view: View; run: Run; onBack: () => v
           )}
         </Setting>
       </div>
-      <p className="mt-6 text-small text-muted select-text">MyFileShare {view.version}</p>
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <p className="text-small text-muted select-text">MyFileShare {view.version}</p>
+        <Button look="quiet" className="-mr-4" onClick={() => run('quit')}>
+          Quit
+        </Button>
+      </div>
     </div>
   );
 }
@@ -370,7 +375,7 @@ function Setting({ label, hint, children }: { label: string; hint: string; child
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
       <div className="min-w-0 flex-1 basis-40">
         <p className="truncate font-semibold">{label}</p>
-        <p className="text-label break-all text-muted select-text">{hint}</p>
+        <p className="text-label wrap-anywhere text-muted select-text">{hint}</p>
       </div>
       <div className="flex gap-2">{children}</div>
     </div>
