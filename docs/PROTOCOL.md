@@ -9,7 +9,7 @@ All integers are big-endian. `b64` means base64url without padding. JSON is UTF-
 
 A pairing is one secret string, `key`:
 - **QR key:** 16 random bytes as b64 (22 characters). Shown once, used once.
-- **Permanent key:** 32 random bytes as b64 (43 characters). Never shown.
+- **Permanent key:** 32 bytes as b64 (43 characters). Never shown and never sent: both sides work it out while pairing (section 7).
 
 Everything below is derived from the bytes of that string:
 
@@ -71,13 +71,13 @@ Ids are UUIDs: text in JSON, 16 raw bytes in a chunk. Unknown messages and field
 | `info` | `name`, `os`, `app`, `metered`, `port`?, `ips`? | Who I am. First message, and again when something changes. `port` and `ips` only from the phone. |
 | `clip` | `id`, `text` | Automatic clipboard copy. Answer `done`. |
 | `text` | `id`, `text` | Text or a link sent on purpose. Answer `done`. |
-| `file` | `id`, `name`, `mime`, `size`, `resume`?, `clip`?, `batch`?, `count`? | A file follows (section 6). `clip`: an automatic clipboard image. `batch` + `count`: files sent together. |
+| `file` | `id`, `name`, `size`, `resume`?, `clip`?, `batch`?, `count`? | A file follows (section 6). `clip`: an automatic clipboard image. `batch` + `count`: files sent together. |
 | `go` | `id`, `at` | Answer to a `file` with `resume`: continue from byte `at` |
 | `ack` | `id`, `at` | `at` bytes are safely written |
 | `done` | `id` | Have it, all of it |
-| `stop` | `id`, `why` | Either side gives up on this item: `cancelled`, `no space`, `gone`, `failed` |
-| `pair` | `key` | Phone → laptop, only on a QR session: the permanent key |
-| `paired` | | Laptop → phone: stored it |
+| `stop` | `id`, `why` | Either side gives up on this item: `cancelled`, `no space`, `gone`, `changed`, `failed` |
+| `pair` | `pub` | Phone → laptop, only on a QR session: the user confirmed. `pub` is the phone's half of the key exchange. |
+| `paired` | `pub` | Laptop → phone: the laptop's half. It has stored the new key. |
 | `bye` | | This pairing was removed on my side; remove it on yours |
 | `ping` / `pong` | | Is this link alive? (Wi-Fi link) |
 
@@ -111,6 +111,9 @@ relay → close the link and use the other one.
 1. The laptop makes a QR key, connects to its room and shows `https://<hub>/pair#k=<QR key>`. The part after `#` is never sent
    to a server.
 2. The phone opens the link, connects with that key, and shows the laptop's name from `info`. The user confirms.
-3. The phone makes the permanent key and sends `pair`. The laptop stores it, answers `paired`, and connects with the new key too.
-4. The phone stores it and switches over. When the new session is up, the laptop forgets the QR key.
-   If anything breaks in between, the QR code is still on screen and still works.
+3. The two agree on the permanent key with an ECDH key exchange on curve P-256. Each makes a throwaway key pair and sends the
+   public half as b64 of the 65-byte uncompressed point: the phone in `pair`, the laptop in `paired`. Then both compute
+   `b64(HKDF-SHA256(ikm = shared secret, salt = QR key, info = "mfs1 pair", length = 32))`.
+   So a QR code that leaks later (a photo, the browser history) is useless, even to someone who recorded the pairing.
+4. The laptop stores the permanent key before it answers, and connects with it too. The phone stores it and switches over. When
+   the new session is up, the laptop forgets the QR key. If anything breaks in between, the code on the screen still works.

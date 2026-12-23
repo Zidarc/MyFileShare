@@ -38,6 +38,8 @@ const frames = [
   { from: 'laptop', counter: 0, plain: json({ t: 'done', id }) },
 ];
 
+const shared = bytes(0x60, 32); // what ECDH would give both sides
+
 const vectors = {
   key,
   room: sha('room:' + key).toString('hex'),
@@ -57,6 +59,7 @@ const vectors = {
     ask: Buffer.concat([Buffer.from('MFS?'), probeNonce, code(Buffer.from('?'), probeNonce)]).toString('hex'),
     answer: Buffer.concat([Buffer.from('MFS!'), u16(port), code(Buffer.from('!'), probeNonce, u16(port))]).toString('hex'),
   },
+  pairing: { shared: shared.toString('hex'), key: Buffer.from(hkdfSync('sha256', shared, key, 'mfs1 pair', 32)).toString('base64url') },
   // [name from the other side, name we save]. Written by hand on purpose: this is the rule, not a copy of the code.
   names: [
     ['photo.jpg', 'photo.jpg'],

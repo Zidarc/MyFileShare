@@ -1,0 +1,4 @@
+# Linux scripts and gradlew break with Windows line endings.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary

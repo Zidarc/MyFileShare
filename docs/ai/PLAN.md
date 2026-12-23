@@ -170,7 +170,7 @@ Automatic clipboard copies are never written to disk and never appear in the his
 
 | Attack | Answer |
 |---|---|
-| Photograph the QR code | It is single use: pairing replaces it with a new 256-bit key that is never shown. Before that, whoever scans it first shows up by name on the laptop. |
+| Photograph the QR code | It is single use: while pairing, both sides compute a new 256-bit key (ECDH) that is never shown or sent. Before that, whoever scans it first shows up by name on the laptop. |
 | Send me a pairing link of theirs | The phone always asks, and shows the computer's name. |
 | Read or change traffic (relay, Wi-Fi) | Sealed frames with a fresh key per connection and a counter: reading, editing, replaying and reordering all fail. |
 | Send a file named `..\..\Startup\x.exe` | Names are reduced to a safe file name; nothing is ever overwritten or opened by itself. |
@@ -200,7 +200,7 @@ Automatic clipboard copies are never written to disk and never appear in the his
 | 23 Dec (plan) | Apps instead of a PWA | I want this long term, always connected, and light |
 | 23 Dec (plan) | Tauri, not Electron | "Minimum use": Electron keeps a browser running all day |
 | 23 Dec (plan) | Phone listens, laptop dials | No firewall rule, no admin prompt |
-| 23 Dec (plan) | The QR key is single use and swapped for a permanent one | A photo or the browser history can't be used later |
+| 23 Dec (plan) | The QR key is single use; the permanent key comes from a key exchange (ECDH P-256) | A photo, the browser history or a recording of the pairing can't be used later |
 | 23 Dec (plan) | Target Android API 36, not 37 | Keeps local network access without a prompt |
 | 23 Dec (plan) | No confirmation prompts on the receiving side | Both devices are mine; a prompt would defeat the point |
 | 23 Dec (plan) | Phone keepalive every 4 minutes | Measured: the relay doesn't drop a silent connection (7 minutes tested) |

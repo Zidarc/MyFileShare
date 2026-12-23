@@ -39,6 +39,10 @@
     "ask": "4d46533f404142434445464748494a4b4c4d4e4faf7676c33d763927c52401c424dc7c74",
     "answer": "4d465321b9aaed9bf9a298e51c70ab866b7aa6881fdd"
   },
+  "pairing": {
+    "shared": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+    "key": "GPg7cBNgBGHmh3KeLjCxNAbAHhXFv17MmNCaV2HW6Kg"
+  },
   "names": [
     [
       "photo.jpg",
