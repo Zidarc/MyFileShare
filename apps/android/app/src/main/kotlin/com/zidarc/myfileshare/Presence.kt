@@ -28,7 +28,10 @@ private const val AWAKE = 10 * 60_000L
 class Presence(private val app: App) {
     private val networks = app.getSystemService(ConnectivityManager::class.java)
     private val alarms = app.getSystemService(AlarmManager::class.java)
-    private val awake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyFileShare:busy").apply { setReferenceCounted(false) }
+    private val awake = lock("busy")
+
+    /** Its own, because a short time on the other one would replace the long time of a running transfer. */
+    private val alarm = lock("alarm")
     private val broadcasts = app.getSystemService(WifiManager::class.java).createMulticastLock("MyFileShare").apply { setReferenceCounted(false) }
 
     /** The Wi-Fi we are in, even if it isn't what Android uses for the internet. */
@@ -57,6 +60,8 @@ class Presence(private val app: App) {
         if (awake.isHeld && SystemClock.elapsedRealtime() - awakeSince > AWAKE / 2) busy(true)
     }
 
+    private fun lock(what: String) = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyFileShare:$what").apply { setReferenceCounted(false) }
+
     fun busy(busy: Boolean) {
         if (busy) {
             awakeSince = SystemClock.elapsedRealtime()
@@ -68,7 +73,7 @@ class Presence(private val app: App) {
 
     /** The alarm rang: is the connection still good? */
     fun checkIn() {
-        awake.acquire(5_000) // until the engine says whether it is busy
+        alarm.acquire(5_000) // until the engine says whether it is busy
         app.engine.check()
         plan()
     }

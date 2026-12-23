@@ -59,7 +59,7 @@ impl App {
     fn change(&self, change: impl FnOnce(&mut Settings)) {
         let mut settings = self.settings.lock().unwrap();
         change(&mut settings);
-        let saved = serde_json::to_vec_pretty(&*settings).map_err(Into::into).and_then(|json| fs::write(self.data.join("settings.json"), json));
+        let saved = serde_json::to_vec_pretty(&*settings).map_err(Into::into).and_then(|json| engine::save(&self.data.join("settings.json"), &json));
         if let Err(error) = saved {
             log(&format!("could not save the settings: {error}"));
         }
@@ -141,7 +141,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     log(&format!("started, version {}", env!("CARGO_PKG_VERSION")));
     clean(&data.join("pasted"));
 
-    let saved = fs::read(data.join("settings.json")).ok();
+    let saved = engine::read_saved(&data.join("settings.json")).ok();
     let settings: Settings = saved.as_ref().and_then(|json| serde_json::from_slice(json).ok()).unwrap_or_default();
     if saved.is_none() && !cfg!(debug_assertions) {
         // The first run. Staying connected is the point of this program, so it starts with the computer unless told otherwise.
@@ -237,6 +237,9 @@ fn on_event(app: &AppHandle, clipboard: &Clipboard, wanted: &Wanted, event: Even
             system::notify(format!("{phone} is connected"), "What you copy here can now be pasted there.".into(), move || open_window(&app));
         }
         Event::Unpaired => {
+            if app.get_webview_window("main").is_some() {
+                app.state::<App>().engine.show_code(); // it needs one now
+            }
             let app = app.clone();
             system::notify("Your phone disconnected from this computer".into(), "Click to connect a phone again.".into(), move || open_window(&app));
         }
@@ -346,12 +349,14 @@ fn open_window(app: &AppHandle) {
     let app = app.clone();
     // On Windows, making a window from inside an event would wait for that same event to end, forever. So use another thread.
     std::thread::spawn(move || {
+        let engine = &app.state::<App>().engine;
+        engine.show_code(); // does nothing if a phone is connected
+        engine.nudge(); // somebody looks, so what the window says must be true
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.unminimize();
             let _ = window.set_focus();
             return;
         }
-        app.state::<App>().engine.show_code(); // does nothing if a phone is connected
         let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
             .title("MyFileShare")
             .inner_size(420.0, 660.0)
