@@ -1,0 +1,111 @@
+# Wire protocol, version 1
+
+The contract between the laptop engine (Rust, `apps/desktop/src-tauri/engine`) and the phone engine (Kotlin,
+`apps/android/core`). Test data both must reproduce: [`protocol-vectors.json`](protocol-vectors.json).
+
+All integers are big-endian. `b64` means base64url without padding. JSON is UTF-8.
+
+## 1. Pairing key
+
+A pairing is one secret string, `key`:
+- **QR key:** 16 random bytes as b64 (22 characters). Shown once, used once.
+- **Permanent key:** 32 random bytes as b64 (43 characters). Never shown.
+
+Everything below is derived from the bytes of that string:
+
+| Name | Value | Used for |
+|---|---|---|
+| `room` | hex(SHA-256(`"room:" + key`)), 64 characters | Relay address |
+| `lanId` | first 32 characters of hex(SHA-256(`"lan:" + key`)) | Saying which pairing a Wi-Fi connection is for |
+| `probeKey` | SHA-256(`"probe:" + key`), 32 bytes | Finding the phone on the Wi-Fi without the relay |
+
+## 2. Relay link
+
+`wss://<hub>/ws?room=<room>&role=phone|laptop`
+
+- One socket per role. A newer one with the same role replaces the older one, which is closed with code **4000**.
+- The relay speaks only text: `{"type":"peer","online":true|false}`. A socket gets it when it joins, and again every time the
+  other role joins or leaves. **Every `online: true` starts a new session** (section 4).
+- Binary frames go to the other role unchanged. If it isn't there they are dropped.
+- Keepalive: the text `ping`, which the relay answers with `pong` without waking up. The laptop sends one every 60 s, the phone
+  every 4 minutes (radio use costs battery). Measured on 23 Dec 2026: the relay kept a silent connection open for 7 minutes.
+
+## 3. Wi-Fi link
+
+The phone listens, the laptop dials.
+
+- **TCP** port 47530 (any free port if that one is taken). The phone tells the laptop its port and addresses in `info`.
+- Each frame is `length (4 bytes) + frame`, with the same frame bytes as on the relay. A length over 1 MiB closes the link.
+- **Finding the phone without the relay.** The laptop broadcasts a UDP packet to port 47530; the phone answers the sender:
+  - ask: `"MFS?" + nonce(16) + HMAC-SHA256(probeKey, "?" + nonce)[0..16]`
+  - answer: `"MFS!" + port(2) + HMAC-SHA256(probeKey, "!" + nonce + port)[0..16]`
+  - A packet whose code doesn't match any pairing gets no answer.
+
+## 4. Session
+
+Every link (each `online: true` on the relay, each TCP connection) starts with a **hello** from both sides:
+
+`0x00 + JSON {"v":1, "n": b64(16 random bytes), "id": lanId}`. The `id` is only sent by the laptop, on a Wi-Fi link.
+
+On Wi-Fi the laptop speaks first; the phone looks up `id` and answers with its own hello, or closes. A different `v` means one
+app is too old: no session, tell the user.
+
+**Keys**, fresh for every session:
+
+`HKDF-SHA256(ikm = key, salt = phone's n + laptop's n, info = "mfs1", length = 68)` → `phoneToLaptop(32) + laptopToPhone(32) + tag(4)`
+
+**Sealed frame:** `0x01 + tag(4) + AES-256-GCM(direction key, nonce = 0x00000000 + counter(8), plaintext)`, 16-byte GCM tag at the
+end, no associated data. The counter starts at 0 in each direction and goes up by one per frame; it is not sent.
+
+- A frame with another `tag` is left over from an older session: ignore it.
+- A frame with the right `tag` that doesn't open: close the link.
+- The session is **up** when the first sealed frame from the other side opens. Each side's first sealed message is `info`.
+
+## 5. Messages
+
+A sealed plaintext is either `0x00 + JSON` or a **chunk**: `0x01 + id(16) + offset(8) + data` (at most 256 KiB of data).
+Ids are UUIDs: text in JSON, 16 raw bytes in a chunk. Unknown messages and fields are ignored.
+
+| `t` | Fields | Meaning |
+|---|---|---|
+| `info` | `name`, `os`, `app`, `metered`, `port`?, `ips`? | Who I am. First message, and again when something changes. `port` and `ips` only from the phone. |
+| `clip` | `id`, `text` | Automatic clipboard copy. Answer `done`. |
+| `text` | `id`, `text` | Text or a link sent on purpose. Answer `done`. |
+| `file` | `id`, `name`, `mime`, `size`, `resume`?, `clip`?, `batch`?, `count`? | A file follows (section 6). `clip`: an automatic clipboard image. `batch` + `count`: files sent together. |
+| `go` | `id`, `at` | Answer to a `file` with `resume`: continue from byte `at` |
+| `ack` | `id`, `at` | `at` bytes are safely written |
+| `done` | `id` | Have it, all of it |
+| `stop` | `id`, `why` | Either side gives up on this item: `cancelled`, `no space`, `gone`, `failed` |
+| `pair` | `key` | Phone → laptop, only on a QR session: the permanent key |
+| `paired` | | Laptop → phone: stored it |
+| `bye` | | This pairing was removed on my side; remove it on yours |
+| `ping` / `pong` | | Is this link alive? (Wi-Fi link) |
+
+Text is at most 200,000 characters.
+
+## 6. Files
+
+1. The sender sends `file`. For a file it has never offered before, chunks follow at once from offset 0. For any other (after a
+   lost link or a restart) it sets `resume: true` and waits for `go`.
+2. The receiver keeps what it has in a `.part` file. It writes a chunk only if its `offset` is exactly the next byte, ignores any
+   other, and answers `ack` with the new total.
+3. The sender keeps at most **4 MiB** sent but not acked, over all files together.
+4. When the last byte is written and the file is in its final place, the receiver answers `done`. An item it already has
+   (it remembers finished ids) is answered with `done` right away.
+5. When the best link changes (Wi-Fi appears, or goes away), unfinished files are offered again on the new link with `resume`.
+
+**Which link:** Wi-Fi if it is up, else the relay.
+
+**Mobile data:** on the relay, if either side said `metered`, files over 25 MB wait until that changes or the user says "send anyway".
+
+**Dead link:** an answer is due (`done`, `ack`, `go`, `pong`) and nothing at all has arrived for 10 s on Wi-Fi or 20 s on the
+relay → close the link and use the other one.
+
+## 7. Pairing
+
+1. The laptop makes a QR key, connects to its room and shows `https://<hub>/pair#k=<QR key>`. The part after `#` is never sent
+   to a server.
+2. The phone opens the link, connects with that key, and shows the laptop's name from `info`. The user confirms.
+3. The phone makes the permanent key and sends `pair`. The laptop stores it, answers `paired`, and connects with the new key too.
+4. The phone stores it and switches over. When the new session is up, the laptop forgets the QR key.
+   If anything breaks in between, the QR code is still on screen and still works.
