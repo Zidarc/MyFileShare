@@ -81,6 +81,7 @@ Ids are UUIDs: text in JSON, 16 raw bytes in a chunk. Unknown messages and field
 | `ack` | `id`, `at` | `at` bytes are safely written |
 | `done` | `id` | Have it, all of it |
 | `stop` | `id`, `why` | Either side gives up on this item: `cancelled`, `no space`, `gone`, `changed`, `failed` |
+| `want` | `id` | The receiver's user says: send this one now, even over mobile data. |
 | `pair` | `pub` | Phone → laptop, only on a QR session: the user confirmed. `pub` is the phone's half of the key exchange. |
 | `paired` | `pub` | Laptop → phone: the laptop's half. It has stored the new key. |
 | `bye` | | This pairing was removed on my side; remove it on yours |
@@ -106,7 +107,8 @@ Text is at most 200,000 characters.
 
 **Which link:** Wi-Fi if it is up, else the relay.
 
-**Mobile data:** on the relay, if either side said `metered`, files over 25 MB wait until that changes or the user says "send anyway".
+**Mobile data:** on the relay, if either side said `metered`, files over 25 MB wait until that changes or the user of either side
+says "now" (the receiver's side tells the sender with `want`).
 
 **Dead link:** an answer is due (`done`, `ack`, `go`, `pong`) and nothing at all has arrived for 10 s on Wi-Fi or 20 s on the
 relay → close the link and use the other one. While receiving a file no answer is due, so after the same silence

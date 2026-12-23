@@ -287,6 +287,7 @@ pub enum Msg {
     Ack { id: Uuid, at: u64 },
     Done { id: Uuid },
     Stop { id: Uuid, why: Why },
+    Want { id: Uuid },
     Pair { r#pub: String },
     Paired { r#pub: String },
     Bye,

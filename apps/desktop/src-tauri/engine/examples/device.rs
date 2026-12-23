@@ -1,6 +1,6 @@
 //! A stand-in for one of the two devices, to try the other one alone:
 //! `cargo run -p engine --features phone --example device -- phone <folder> [pairing link]` or `... -- laptop <folder> <relay>`.
-//! It prints what happens and reads commands: `code`, `text hi`, `clip hi`, `file a.jpg|b.jpg`, `image a.png`, `cancel`, `list`, `bye`.
+//! It prints what happens and reads commands: `code`, `text hi`, `clip hi`, `file a.jpg|b.jpg`, `image a.png`, `cancel`, `force`, `list`, `bye`.
 
 use engine::{Config, Event, Handle, Snapshot, proto::Info, proto::Role, start};
 use std::io::BufRead;
@@ -43,6 +43,7 @@ fn main() {
             ("file", paths) => device.files(paths.split('|').map(PathBuf::from).collect()),
             ("image", path) => device.clip_image(path.into()),
             ("cancel", _) => runtime.block_on(device.snapshot()).unwrap().items.iter().for_each(|item| device.cancel(item.id)),
+            ("force", _) => runtime.block_on(device.snapshot()).unwrap().items.iter().for_each(|item| device.force(item.id)),
             ("list", _) => println!("{:?}", runtime.block_on(device.snapshot()).unwrap()),
             ("bye", _) => device.unpair(),
             ("wait", seconds) => std::thread::sleep(Duration::from_secs_f32(seconds.parse().unwrap())),

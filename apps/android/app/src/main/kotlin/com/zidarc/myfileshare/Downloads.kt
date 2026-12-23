@@ -2,6 +2,8 @@ package com.zidarc.myfileshare
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
@@ -16,6 +18,9 @@ import com.zidarc.myfileshare.core.Part
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 const val FOLDER = "MyFileShare"
 
@@ -66,9 +71,22 @@ class Downloads(private val context: Context) : Inbox {
 
         override fun finish(): String {
             close()
-            // From here on it is visible. If the name is taken, it becomes "name (1)".
-            if (media { resolver.update(uri, ContentValues().apply { put(IS_PENDING, 0) }, null, null) } != 1) throw IOException("the file is gone")
-            return ref
+            val name = media { resolver.query(uri, arrayOf(DISPLAY_NAME), null, null, null) }?.use { if (it.moveToFirst()) it.getString(0) else null } ?: throw IOException("the file is gone")
+            val place = freePlace(name)
+            val visible = ContentValues().apply {
+                put(DISPLAY_NAME, place.name)
+                put(IS_PENDING, 0)
+            }
+            try {
+                if (media { resolver.update(uri, visible, null, null) } != 1) throw IOException("the file is gone")
+                return ref
+            } catch (e: IOException) {
+                if (e.cause !is SQLiteConstraintException) throw e
+                // Some file managers delete a file without telling Android, whose list then still has one with this name and refuses
+                // ours. The file itself is already in its place, so have Android look at it again.
+                media { resolver.delete(uri, null, null) }
+                return look(place) ?: throw e
+            }
         }
 
         override fun delete() {
@@ -77,6 +95,21 @@ class Downloads(private val context: Context) : Inbox {
         }
 
         override fun close() = out.close()
+    }
+
+    /** Never over another file: "name (2)" if the name is taken. */
+    private fun freePlace(name: String): File {
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER)
+        val end = name.substring(name.substringBeforeLast('.').length)
+        val names = sequenceOf(name) + generateSequence(2) { it + 1 }.map { "${name.removeSuffix(end)} ($it)$end" }
+        return names.map { File(folder, it) }.first { !it.exists() }
+    }
+
+    /** Updates Android's list for one file, and tells how to open it. */
+    private fun look(file: File): String? {
+        val found = CompletableFuture<Uri?>()
+        MediaScannerConnection.scanFile(context, arrayOf(file.path), null) { _, uri -> found.complete(uri) }
+        return try { found.get(5, TimeUnit.SECONDS)?.toString() } catch (_: TimeoutException) { null }
     }
 
     private class Copy(private val file: File) : Part {

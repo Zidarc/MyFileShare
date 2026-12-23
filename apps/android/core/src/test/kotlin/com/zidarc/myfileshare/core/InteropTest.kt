@@ -225,4 +225,29 @@ class InteropTest {
         phone.engine.force(waiting.computers.single().items.first { it.name == "big.bin" }.id)
         laptop.heard("big.bin")
     }
+
+    @Test fun `a big file that was on its way asks before it goes on over mobile data`() = paired(wifi = false) { phone, laptop ->
+        fun leaveWifi() {
+            phone.until("moving") { it.computers.single().items.last { item -> item.unfinished }.moved > 500_000 }
+            phone.engine.network(available = false, metered = false, moved = false)
+            phone.engine.network(available = true, metered = true, moved = true)
+            phone.until("mobile data") { it.computers.single().run { metered && link == Connection.INTERNET } }
+            Thread.sleep(300)
+        }
+        val content = noise(METERED_LIMIT.toInt() + 5_000_000)
+        laptop.say("file ${phone.outgoing("down.bin", content)}")
+        leaveWifi()
+        val waiting = phone.now.computers.single().items.single()
+        assertEquals(State.WAITING, waiting.state)
+        phone.engine.force(waiting.id)
+        assertContentEquals(content, File(phone.event<Event.Received>().items.single().ref!!).readBytes())
+
+        // The other way round, the laptop's user decides.
+        phone.engine.network(available = true, metered = false, moved = false)
+        phone.engine.send(phone.now.computers.single().id, listOf(phone.outgoing("up.bin", content)))
+        leaveWifi()
+        assertEquals(State.WAITING, phone.now.computers.single().items.first { it.name == "up.bin" }.state)
+        laptop.say("force")
+        laptop.heard("up.bin")
+    }
 }

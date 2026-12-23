@@ -666,6 +666,11 @@ impl Engine {
             }
             Msg::Done { id } => self.on_done(id),
             Msg::Stop { id, why } => self.on_stop(id, why),
+            Msg::Want { id } => {
+                if self.slots.iter().any(|s| s.item.id == id && s.item.sent) {
+                    self.force(id);
+                }
+            }
             Msg::Bye => {
                 self.forget();
                 (self.emit)(Event::Unpaired);
@@ -847,6 +852,19 @@ impl Engine {
         if self.pairing.is_some() && self.best().is_none() {
             self.nudge.send_replace(());
             self.look_on_wifi();
+        }
+    }
+
+    /// Over mobile data too. If they are the ones sending, ask them.
+    fn force(&mut self, id: Uuid) {
+        let link = self.best().map(|l| l.id);
+        let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id && s.item.unfinished()) else { return };
+        if slot.item.sent {
+            slot.item.force = true;
+            self.dirty = true;
+            self.changed = true;
+        } else if let Some(link) = link {
+            self.say(link, Msg::Want { id });
         }
     }
 
@@ -1149,13 +1167,7 @@ impl Engine {
                     }
                 }
             }
-            Cmd::Force(id) => {
-                if let Some(slot) = self.slots.iter_mut().find(|s| s.item.id == id) {
-                    slot.item.force = true;
-                    self.dirty = true;
-                    self.changed = true;
-                }
-            }
+            Cmd::Force(id) => self.force(id),
             Cmd::Clear => {
                 self.slots.retain(|s| s.item.unfinished() || s.item.untold());
                 self.dirty = true;

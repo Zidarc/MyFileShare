@@ -211,6 +211,7 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
                     trim()
                 }
             }
+            "want" -> if (slots.any { it.item.id == id && it.item.sent }) force(id)
             "stop" -> slots.find { it.item.id == id && it.item.unfinished }?.let {
                 it.item = it.item.copy(offered = false) // they know
                 when (val why = m.optString("why")) {
@@ -433,8 +434,11 @@ internal class Peer(private val engine: Engine, val key: String, val hub: String
         hurry()
     }
 
+    /** Over mobile data too. If they are the ones sending, ask them. */
     fun force(id: UUID) {
-        slots.find { it.item.id == id }?.let { it.item = it.item.copy(force = true) }
+        val slot = slots.find { it.item.id == id && it.item.unfinished } ?: return
+        if (!slot.item.sent) return best()?.say("want", "id" to id) ?: Unit
+        slot.item = slot.item.copy(force = true)
         engine.dirty()
     }
 

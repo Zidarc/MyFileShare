@@ -45,7 +45,7 @@ export function toRows(items: Item[]): Row[] {
 }
 
 export const waitsForWifi = (row: Row, metered: boolean) =>
-  metered && row.sent && row.items.some((i) => i.state === 'waiting' && i.size > METERED_LIMIT && !i.force);
+  metered && row.items.some((i) => i.state === 'waiting' && i.size > METERED_LIMIT && !i.force);
 
 export const isLink = (text: string) => /^\s*https?:\/\/\S+\s*$/.test(text);
 
@@ -89,8 +89,8 @@ export function detail(row: Row, link: Link, metered: boolean) {
       return `${size(row.moved)} of ${size(row.size)}${many ? `, ${row.done} of ${items[0].count ?? items.length} ${sent ? 'sent' : 'here'}` : ''}`;
     case 'waiting':
       if (waitsForWifi(row, metered)) return `${size(row.size)}, waiting for Wi-Fi to save your mobile data`;
-      if (!sent) return 'Paused. Continues when your phone is back.';
-      return link === 'wifi' || link === 'internet' ? 'Next' : 'Waiting for your phone';
+      if (link === 'wifi' || link === 'internet') return 'Next';
+      return sent ? 'Waiting for your phone' : 'Paused. Continues when your phone is back.';
     case 'done': {
       const what = isText ? '' : `${size(row.size)}, `;
       return `${what}${sent ? 'sent' : 'from your phone'}, ${when(items[0].time)}`.replace(/^./, (c) => c.toUpperCase());

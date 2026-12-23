@@ -265,7 +265,7 @@ function Entry({ row, view, run }: { row: Row; view: View; run: Run }) {
           <>
             {waitsForWifi(row, view.metered) && (
               <Button look="quiet" onClick={all('force', ['waiting'])}>
-                Send now
+                {row.sent ? 'Send now' : 'Get it now'}
               </Button>
             )}
             <Button look="quiet" onClick={all('cancel', ['waiting', 'moving'])}>

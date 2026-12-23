@@ -26,7 +26,7 @@ class Row(val items: List<Item>) {
     val key = (first.batch ?: first.id).toString()
     val title = if (items.size > 1) "${first.count ?: items.size} files" else first.text?.trim() ?: first.name
 
-    fun waitsForWifi(metered: Boolean) = metered && sent && items.any { it.state == State.WAITING && it.size > METERED_LIMIT && !it.force }
+    fun waitsForWifi(metered: Boolean) = metered && items.any { it.state == State.WAITING && it.size > METERED_LIMIT && !it.force }
 }
 
 fun rows(items: List<Item>) = items.groupBy { it.batch ?: it.id }.values.map(::Row)
@@ -83,9 +83,9 @@ fun detail(row: Row, computer: Computer): String {
         }
         State.WAITING -> when {
             row.waitsForWifi(computer.metered) -> "${size(row.size)}, waiting for Wi-Fi to save your mobile data"
-            !row.sent -> "Paused. Continues when ${computer.name} is back."
             connected -> "Next"
-            else -> "Waiting for ${computer.name}"
+            row.sent -> "Waiting for ${computer.name}"
+            else -> "Paused. Continues when ${computer.name} is back."
         }
         State.DONE -> {
             val how = if (row.sent) "sent" else "from ${computer.name}"

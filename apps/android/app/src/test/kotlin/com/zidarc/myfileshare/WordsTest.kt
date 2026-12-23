@@ -37,6 +37,9 @@ class WordsTest {
         assertEquals("90 MB, waiting for Wi-Fi to save your mobile data", detail(big, computer(Connection.INTERNET, metered = true)))
         assertEquals("Waiting for DESK", detail(big, computer(Connection.AWAY)))
         assertEquals("Next", detail(big, computer()))
+        val coming = rows(listOf(item(sent = false, size = 90_000_000, state = State.WAITING, moved = 1_000_000))).single()
+        assertEquals("90 MB, waiting for Wi-Fi to save your mobile data", detail(coming, computer(Connection.INTERNET, metered = true)))
+        assertEquals("Paused. Continues when DESK is back.", detail(coming, computer(Connection.AWAY)))
     }
 
     @Test fun `sizes, links and problems`() {

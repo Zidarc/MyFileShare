@@ -23,7 +23,8 @@ test('every state says something a person understands', () => {
   const say = (change: Partial<Item>, link: 'wifi' | 'away' = 'wifi', metered = false) => detail(toRows([item(change)])[0], link, metered);
   assert.equal(say({ state: 'waiting' }, 'away'), 'Waiting for your phone');
   assert.equal(say({ state: 'waiting', size: 90_000_000 }, 'wifi', true), '90 MB, waiting for Wi-Fi to save your mobile data');
-  assert.equal(say({ state: 'waiting', sent: false }), 'Paused. Continues when your phone is back.');
+  assert.equal(say({ state: 'waiting', sent: false, size: 90_000_000 }, 'wifi', true), '90 MB, waiting for Wi-Fi to save your mobile data');
+  assert.equal(say({ state: 'waiting', sent: false }, 'away'), 'Paused. Continues when your phone is back.');
   assert.match(say({ state: 'done' }), /^1\.0 KB, sent, \d/);
   assert.match(say({ state: 'done', sent: false, text: 'hi', name: '' }), /^From your phone, \d/);
   assert.match(say({ state: 'failed', why: 'no space' }), /space on your phone/);

@@ -189,7 +189,7 @@ private val PICTURE = Regex(".*\\.(jpe?g|png|gif|webp|bmp|heic|avif)", RegexOpti
         }
         when (row.state) {
             State.WAITING, State.MOVING -> {
-                if (row.waitsForWifi(computer.metered)) Button("Send now", kind = Look.QUIET) { all(State.WAITING, action = engine::force) }
+                if (row.waitsForWifi(computer.metered)) Button(if (row.sent) "Send now" else "Get it now", kind = Look.QUIET) { all(State.WAITING, action = engine::force) }
                 Button("Cancel", kind = Look.QUIET) { all(State.WAITING, State.MOVING, action = engine::cancel) }
             }
             State.FAILED, State.STOPPED -> if (row.sent) Button("Try again", kind = Look.QUIET) { all(State.FAILED, State.STOPPED, action = engine::retry) }
