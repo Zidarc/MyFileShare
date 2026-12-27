@@ -100,6 +100,8 @@ test('answers ping, keeps rooms apart and refuses nonsense', async () => {
 test('serves the website and the script that removes the old web app', async () => {
   assert.match(await (await fetch(`${HTTP}/pair`)).text(), /Get the app/);
   assert.match(await (await fetch(`${HTTP}/send`)).text(), /MyFileShare/);
+  const start = await (await fetch(HTTP)).text();
+  for (const file of ['MyFileShare-Setup.exe', 'MyFileShare.apk']) assert.match(start, new RegExp(`href="[^"]*/${file}"`));
   const sw = await fetch(`${HTTP}/sw.js`);
   assert.match(sw.headers.get('content-type'), /javascript/);
   assert.match(await sw.text(), /unregister/);
