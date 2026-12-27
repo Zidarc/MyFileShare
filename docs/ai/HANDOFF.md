@@ -3,7 +3,8 @@
 ## 2026-12-27 · dev · Version 1.0.0 is released and the repo is public
 - **Done:** the user tested both apps on their own phone and laptop. README has download links and step-by-step install for laptop and phone. `install-on-phone.ps1` also finds `adb` in a `platform-tools` folder next to it. Release `v1.0.0` with `MyFileShare-Setup.exe`, `MyFileShare.apk` (`web`), `MyFileShare-full.apk`, `install-on-phone.ps1`; the apps are the builds from `8dc2efd`.
 - **Decisions:** the README links to `releases/latest/download/<name>`, so keep these four file names in every release. Raise the version in `tauri.conf.json`, `Cargo.toml` and `build.gradle.kts` (also `versionCode`) first.
-- **Open:** the start page of the website doesn't mention the Windows installer; changing it needs a deployment.
+- **Online:** the start page offers the Windows program too (links to the GitHub release). Version `a0bc3440`; the relay code is the same as in `e3f5216f`.
+- **Cost:** checked, there is no way to a bill: no paid Cloudflare plan, one Worker, GitHub is free for public repos. Never upgrade to Workers Paid without a spending limit.
 - **Next:** dev should do Linux when the user asks (`gh run view 51249023676 --log-failed`).
 
 ## 2026-12-23 · dev + audit · Windows and Android apps are finished and online
