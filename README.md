@@ -11,8 +11,8 @@ themselves: after a restart, on another Wi-Fi, or over mobile data.
   <img src="docs/screenshots/phone.png" height="420" alt="The app on the phone, showing the same list from the other side">
 </p>
 
-**[Download](https://github.com/Zidarc/MyFileShare/releases/latest)** · [How to install](#install) · **Live:** https://myfileshare.myfileshare-hub.workers.dev (start page, the app
-for the phone, and the relay both apps meet on)
+**[Download](https://github.com/Zidarc/MyFileShare/releases/latest)** · [How to install](#install) · **Live:** https://myfileshare.myfileshare-hub.workers.dev (start page with
+both downloads, and the relay both apps meet on)
 
 ## What it does
 

@@ -164,7 +164,7 @@ Automatic clipboard copies are never written to disk and never appear in the his
 3. **Linux on Wayland** hides the clipboard from background apps. KDE has a protocol for it (data-control); GNOME doesn't, but lets X11 programs through its X11 bridge. Both paths are built in; only real Fedora can confirm.
 4. **Android developer verification.** From 2027 Google plans to require apps installed outside the Play Store to come from a registered developer worldwide (four countries since 30 Sep 2026). A free "limited distribution" account covers up to 20 devices; installing over USB stays possible.
 5. **Local network permission.** Apps that target Android 17 must ask before using the local network. We target 36, where it is granted. Raising the target later means adding that prompt.
-6. **Free relay limits:** 100,000 requests a day, incoming messages counted 20 to 1. A 1 GB file over the relay is about 400 requests.
+6. **Free relay limits:** 100,000 requests a day, incoming messages counted 20 to 1. A 1 GB file over the relay is about 1,600 requests (64 KiB pieces, each with an answer), so about 60 GB a day for everybody together. The account has no paid plan (checked 27 Dec 2026): over the limit, the relay rests until midnight UTC and there is no bill.
 
 ### Thinking like an attacker
 
@@ -227,6 +227,7 @@ Automatic clipboard copies are never written to disk and never appear in the his
 | 23 Dec (dev) | Photos from the picker are named by the moment they were taken | Android gives only a number instead of the name |
 | 23 Dec (dev) | Without the relay the laptop looks for the phone every 20 seconds, with it 4 times and then waits for word from the phone | Without internet nothing else can tell it. It was 60 seconds, and 36 seconds passed in a test. |
 | 23 Dec (dev) | The Windows installer is not on the website | Nothing needs it there; the phone app is, because the pairing page offers it |
+| 27 Dec (dev) | The start page links to the Windows installer on the GitHub release | The repo is public now, and a visitor needs both. The file itself stays on GitHub, so there is one copy to update |
 
 ## 12. The Android app in detail
 
