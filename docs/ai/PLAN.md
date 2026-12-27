@@ -263,7 +263,8 @@ events. It calls `start`, `send`, `copied`, `network`, `check`, `invited` / `acc
 2. **Linux** (the user's order, 23 Dec: Windows and phone first). The cloud build makes the packages and passes the unit tests; only the
    try-out on X11 and Wayland fails (`gh run view 51249023676 --log-failed`). Start another with `gh workflow run linux.yml`.
 
-**Online since 23 Dec 2026:** relay and website, version `a0bc3440-d238-4443-82a9-cff50ef6ae06` since 27 Dec 2026 (only the start page changed), before that `e3f5216f-4943-4faf-96f2-b04c186b1724`. Checked with the signed phone app (emulator) and the
+**Online since 23 Dec 2026:** relay and website, version `9a606d88-b892-402f-a9b6-08cb6ef3417f` since 27 Dec 2026 (limit for each pair), before that
+`a0bc3440-d238-4443-82a9-cff50ef6ae06` (new start page) and `e3f5216f-4943-4faf-96f2-b04c186b1724`. Checked with the signed phone app (emulator) and the
 final Windows program: connecting through the link in the code, text and files both ways, copying by itself, laptop closed, phone restarted. To
 put a new version online: fresh `web` app into `apps/hub/public/MyFileShare.apk`, then `npm run deploy` in `apps/hub`. To go back:
 `npx wrangler rollback <version>`; the old web app was `84477d23-9ab7-4d86-9fa6-a45f9e685671`.

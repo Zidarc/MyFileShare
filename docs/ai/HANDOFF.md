@@ -3,8 +3,8 @@
 ## 2026-12-27 · dev · Version 1.0.0 is released and the repo is public
 - **Done:** the user tested both apps on their own phone and laptop. README has download links and step-by-step install for laptop and phone. `install-on-phone.ps1` also finds `adb` in a `platform-tools` folder next to it. Release `v1.0.0` with `MyFileShare-Setup.exe`, `MyFileShare.apk` (`web`), `MyFileShare-full.apk`, `install-on-phone.ps1`; the apps are the builds from `8dc2efd`.
 - **Decisions:** the README links to `releases/latest/download/<name>`, so keep these four file names in every release. Raise the version in `tauri.conf.json`, `Cargo.toml` and `build.gradle.kts` (also `versionCode`) first.
-- **Online:** the start page offers the Windows program too (links to the GitHub release). Version `a0bc3440`; the relay code is the same as in `e3f5216f`.
-- **Limit for each pair** (`6671c6c`, about 5 GB a day over the relay, then in portions): tested with both engines through a relay with a tiny limit. It works once `npm run deploy` in `apps/hub` has run after that commit; compare `npx wrangler deployments list`. Going back: `npx wrangler rollback a0bc3440-d238-4443-82a9-cff50ef6ae06`.
+- **Online:** the start page offers the Windows program too (links to the GitHub release). That was version `a0bc3440`.
+- **Limit for each pair** (`6671c6c`, about 5 GB a day over the relay, then in portions): tested with both engines through a relay with a tiny limit. Online since 27 Dec 2026, version `9a606d88`. Going back: `npx wrangler rollback a0bc3440-d238-4443-82a9-cff50ef6ae06`.
 - **Cost:** checked, there is no way to a bill: no paid Cloudflare plan, one Worker, GitHub is free for public repos. Never upgrade to Workers Paid without a spending limit.
 - **Next:** dev should do Linux when the user asks (`gh run view 51249023676 --log-failed`).
 
