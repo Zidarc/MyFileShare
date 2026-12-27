@@ -6,12 +6,12 @@ param([string]$Apk = "$PSScriptRoot\MyFileShare-full.apk", [string]$Phone)
 $ErrorActionPreference = 'Stop'
 
 # adb is Android's own tool for talking to a phone over USB. It comes with the Android SDK. Only one that is signed by Google will do.
-$places = @((Get-Command adb.exe -ErrorAction SilentlyContinue).Source) + @(@($env:ANDROID_HOME, "$env:LOCALAPPDATA\Android\Sdk", 'D:\Android\Sdk') | Where-Object { $_ } | ForEach-Object { "$_\platform-tools\adb.exe" })
+$places = @((Get-Command adb.exe -ErrorAction SilentlyContinue).Source) + @(@($PSScriptRoot, $env:ANDROID_HOME, "$env:LOCALAPPDATA\Android\Sdk", 'D:\Android\Sdk') | Where-Object { $_ } | ForEach-Object { "$_\platform-tools\adb.exe" })
 $adb = $places | Where-Object { $_ -and (Test-Path $_) } | Where-Object {
     $signature = Get-AuthenticodeSignature $_
     $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'O=Google LLC'
 } | Select-Object -First 1
-if (-not $adb) { Write-Host 'adb was not found. Get "SDK Platform-Tools" from https://developer.android.com/tools/releases/platform-tools and put it on the PATH.'; exit 1 }
+if (-not $adb) { Write-Host 'adb was not found. Download "SDK Platform-Tools" from https://developer.android.com/tools/releases/platform-tools and unzip it next to this script, so that there is a folder platform-tools here.'; exit 1 }
 if (-not (Test-Path $Apk)) { Write-Host "There is no app at $Apk"; exit 1 }
 
 if (-not $Phone) {
