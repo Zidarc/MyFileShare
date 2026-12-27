@@ -1,11 +1,17 @@
 # Handoff log (newest on top)
 
+## 2026-12-27 · dev · Version 1.0.0 is released and the repo is public
+- **Done:** the user tested both apps on their own phone and laptop. README has download links and step-by-step install for laptop and phone. `install-on-phone.ps1` also finds `adb` in a `platform-tools` folder next to it. Release `v1.0.0` with `MyFileShare-Setup.exe`, `MyFileShare.apk` (`web`), `MyFileShare-full.apk`, `install-on-phone.ps1`; the apps are the builds from `8dc2efd`.
+- **Decisions:** the README links to `releases/latest/download/<name>`, so keep these four file names in every release. Raise the version in `tauri.conf.json`, `Cargo.toml` and `build.gradle.kts` (also `versionCode`) first.
+- **Open:** the start page of the website doesn't mention the Windows installer; changing it needs a deployment.
+- **Next:** dev should do Linux when the user asks (`gh run view 51249023676 --log-failed`).
+
 ## 2026-12-23 · dev + audit · Windows and Android apps are finished and online
 - **Done:** every finding of the audit (F1 to F22) and of a second review of the fixes (F23 to F27), each checked. Final builds from `8dc2efd`: `release/MyFileShare-Setup.exe`, `release/MyFileShare-full.apk`, `release/install-on-phone.ps1`, and the `web` app in `apps/hub/public/`. README rewritten, with screenshots and measured numbers. Tests: phone 39, laptop engine 32, laptop app 6, window 3, relay 4, all pass.
 - **Decisions:** every `stop` is followed by a `ping`, and only the `pong` proves that the other side heard it (`docs/PROTOCOL.md`). The laptop app respects "off" in the Task Manager, also after an update. `npm run deploy` refuses without the phone app in `public/`. The rest is in PLAN section 11.
 - **Online:** relay and website (version `e3f5216f`). The signed phone app (emulator) and the final Windows program were connected over them: text and files both ways, copying by itself, laptop closed, phone restarted. Going back: PLAN section 13.
 - **Open:** what only the user's real phone can show: scanning the code, the copy service and Autostart on the vivo, a restart, a night at rest, finding it on the home Wi-Fi without internet. GitHub About is up to date (changed 2026-12-24).
-- **Rules:** commit messages are a plain description: no co-author, no session link. The user's phone may be plugged in, so always `adb -s emulator-5554`. The signing key is in `apps/android` (gitignored), with a copy in `E:\env-backup\MyFileShare`; without it no update installs over the app.
+- **Rules:** commit messages are a plain description: no co-author, no session link. The user's phone may be plugged in, so always `adb -s emulator-5554`. The signing key is in `apps/android` (gitignored), with a copy in the user's private backup folder; without it no update installs over the app.
 - **Next:** dev should fix what the user finds on the phone, then do Linux (`gh run view 51249023676 --log-failed`).
 
 ## 2026-12-23 · audit + dev · Windows and Android pair is built and audited, about half of the audit is fixed (stopped at the usage limit)
@@ -13,7 +19,7 @@
 - **How the phone's half goes** (same as `engine.rs` in `b09e0f4`): `Item.gone` hides an item and removes it at the end of a step unless `untold`; `untold` without `sent`, but the pump tells only about `sent` ones, received ones are answered when they are offered again; clips only over Wi-Fi, 10 minutes, newest only, `lastClip` also for pictures; `Relay.onFrame` extends the wait for the pong; `fd.sync()` before the rename in `Engine.save`.
 - **Decisions:** F4: keep `autostart` in `settings.json` (default true) and put the start entry back only if the `Run` value is missing (`windows-registry`, already in the tree), because an update runs the old uninstaller, which deletes it. More in PLAN section 11.
 - **Open:** F2 needs a check on the emulator, then F4, F12, F15 to F22. **The live relay is still the old one, so the new apps can't pair yet.** Deploying (`npm run deploy` in `apps/hub`) was refused by the permission check and needs the user's word. All built APKs and the installer are older than the fixes: rebuild first, copy the `web` APK to `apps/hub/public/MyFileShare.apk`. PLAN section 7 ticks and sections 12 to 14 are out of date.
-- **Rules:** commit messages are a plain description, no co-author, no session link. The user's phone (vivo) may be plugged in: always `adb -s emulator-5554`. The signing key is in `apps/android` (gitignored), with a copy in `E:\env-backup\MyFileShare`.
+- **Rules:** commit messages are a plain description, no co-author, no session link. The user's phone (vivo) may be plugged in: always `adb -s emulator-5554`. The signing key is in `apps/android` (gitignored), with a copy in the user's private backup folder.
 - **Next:** dev should do the phone's half of F6, F7, F8, F10, F13, F14 with F12 first, then the rest of the audit, README, final builds, deployment.
 
 ## 2026-12-23 · dev · Rebuilding as real apps: laptop app works on Windows, phone engine written, Android app not started (paused)

@@ -11,7 +11,8 @@ themselves: after a restart, on another Wi-Fi, or over mobile data.
   <img src="docs/screenshots/phone.png" height="420" alt="The app on the phone, showing the same list from the other side">
 </p>
 
-**Live:** https://myfileshare.myfileshare-hub.workers.dev (start page, the app for the phone, and the relay both apps meet on)
+**[Download](https://github.com/Zidarc/MyFileShare/releases/latest)** · [How to install](#install) · **Live:** https://myfileshare.myfileshare-hub.workers.dev (start page, the app
+for the phone, and the relay both apps meet on)
 
 ## What it does
 
@@ -40,14 +41,24 @@ themselves: after a restart, on another Wi-Fi, or over mobile data.
 
 ## Install
 
-The finished files are not in git: [build them yourself](#building-it-yourself).
+Everything is on the [releases page](https://github.com/Zidarc/MyFileShare/releases/latest). You need both: the program on the laptop and the
+app on the phone.
+
+| For | Download |
+|---|---|
+| Laptop | [`MyFileShare-Setup.exe`](https://github.com/Zidarc/MyFileShare/releases/latest/download/MyFileShare-Setup.exe) |
+| Phone, the easy way | [`MyFileShare.apk`](https://github.com/Zidarc/MyFileShare/releases/latest/download/MyFileShare.apk) |
+| Phone, with a cable | [`MyFileShare-full.apk`](https://github.com/Zidarc/MyFileShare/releases/latest/download/MyFileShare-full.apk) and [`install-on-phone.ps1`](https://github.com/Zidarc/MyFileShare/releases/latest/download/install-on-phone.ps1) |
 
 ### 1. Laptop (Windows 10 or 11)
 
-Run `MyFileShare-Setup.exe`. It needs no administrator rights. Windows may say that it doesn't know the program, because it isn't signed with a
-paid certificate: click **More info**, then **Run anyway**.
+1. Download [`MyFileShare-Setup.exe`](https://github.com/Zidarc/MyFileShare/releases/latest/download/MyFileShare-Setup.exe) and run it. It
+   needs no administrator rights.
+2. The browser or Windows may say that it doesn't know the program, because it isn't signed with a paid certificate. In the browser, choose
+   to keep the file. In the blue Windows message, click **More info**, then **Run anyway**.
+3. The window shows a code for the phone. Leave it open.
 
-The window shows a code. The program then stays next to the clock and starts with Windows.
+The program then stays next to the clock and starts with Windows. Closing the window doesn't end it, **Quit** does.
 
 ### 2. Phone (Android 10 or newer)
 
@@ -55,26 +66,42 @@ There are two versions of the app. They differ in one thing:
 
 | | How to install | Copying on the phone |
 |---|---|---|
-| **full** | From the laptop, with a cable | Arrives on the laptop by itself |
-| **web** | Download it from the [website](https://myfileshare.myfileshare-hub.workers.dev) | Needs one tap |
+| **Easy** (`MyFileShare.apk`) | Download it on the phone | Needs one tap to reach the laptop |
+| **Full** (`MyFileShare-full.apk`) | From the laptop, with a cable | Arrives on the laptop by itself |
 
 Why two: Android only lets an app notice a copy if it has an accessibility service, and Google Play Protect
 [blocks downloaded apps](https://support.google.com/android/answer/2812853) that contain one. Apps installed with a cable are not blocked.
+You can start with the easy one and install the full one over it later; the phone stays connected.
 
-For the **full** version, switch on USB debugging on the phone (Settings → About phone: tap the build number seven times, then Settings →
-System → Developer options → USB debugging), connect the cable, and run this in the folder with `MyFileShare-full.apk`:
+**The easy version**
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install-on-phone.ps1
-```
+1. On the phone, download [`MyFileShare.apk`](https://github.com/Zidarc/MyFileShare/releases/latest/download/MyFileShare.apk) and open it.
+2. Android asks whether your browser may install apps. Allow it, go back, and tap **Install**.
 
-It needs `adb`, Google's tool for talking to a phone, which comes with Android Studio or the
-[platform tools](https://developer.android.com/tools/releases/platform-tools). USB debugging can be switched off again afterwards.
+**The full version**
+
+1. On the phone, switch on USB debugging: in Settings → About phone, tap the build number seven times. Then go to Settings → System →
+   Developer options and switch on **USB debugging**. (Some phones put these pages elsewhere; search the settings for "build number".)
+2. On the laptop, make a new folder and put `MyFileShare-full.apk` and `install-on-phone.ps1` in it.
+3. Download Google's [platform tools](https://developer.android.com/tools/releases/platform-tools) for Windows and unzip them into the same
+   folder, so that it contains a folder `platform-tools`. Skip this if you have Android Studio.
+4. Connect the phone with a cable and tap **Allow** when it asks about USB debugging.
+5. Right-click an empty spot in the folder, choose **Open in Terminal**, and run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install-on-phone.ps1
+   ```
+
+The app opens on the phone when it is done. You can unplug the cable and switch USB debugging off again.
 
 ### 3. Connect them
 
-Open the app on the phone, tap **Scan the code**, and point it at the laptop. The laptop shows the phone's name; tap **Connect**. That is the
-only time.
+Both need internet for this step, and you do it only once.
+
+1. Open the app on the phone, tap **Scan the code**, and point it at the code on the laptop. If the scanner doesn't start, use the phone's
+   normal camera and tap the link.
+2. The laptop now shows your phone's name. Tap **Connect** on the phone.
+3. Try it: copy some text on the laptop and paste it on the phone.
 
 ### 4. Let it run in the background
 
@@ -83,7 +110,7 @@ The app on the phone asks for these one after the other, and its settings show w
 - **Show what arrives:** notifications.
 - **Stay connected while the screen is off:** takes the app out of Android's battery saving. It needs almost nothing.
 - **Start again after a restart:** only on phones that block this (Vivo, Xiaomi, Oppo, Huawei and their sister brands). Look for *Autostart*.
-- **Copy here, paste on your laptop:** only in the full version, see below.
+- **Copy here, paste on your laptop:** only in the full version, see [below](#copying-from-the-phone).
 - **One tap to send what you copied:** a button next to Wi-Fi and Bluetooth.
 
 ## Copying from the phone
@@ -108,6 +135,8 @@ Android doesn't let apps look at the clipboard in the background. So there are s
 - In Windows 11, *Send to* is under **Show more options**.
 - There are no automatic updates. Install a new version over the old one; the two stay connected.
 - One phone per laptop. A phone can be connected to several laptops.
+- The apps meet on a relay that runs on a free plan. If it is ever used up for the day, only the same Wi-Fi works until the next day. You can
+  [run your own](#building-it-yourself).
 
 **Tested on** Windows 11 and Android 16. Older Android versions down to 10 should work, but nobody has tried them. The Linux version is not
 finished.
@@ -167,7 +196,7 @@ npm install
 To sign the phone app with your own key, put a `keystore.properties` next to `gradlew` (`storeFile`, `storePassword`, `keyAlias`,
 `keyPassword`). Without it, the debug key is used. A newer version only installs over an older one with the same key.
 
-**Your own relay:** copy the `web` app to `apps/hub/public/MyFileShare.apk`, run `npm run deploy`, and put the address you get into
+**Your own relay:** copy the easy version (`web` in the code) to `apps/hub/public/MyFileShare.apk`, run `npm run deploy`, and put the address you get into
 `HUB` in `apps/desktop/src-tauri/src/main.rs` and `apps/android/app/src/main/kotlin/com/zidarc/myfileshare/App.kt`, and into the phone app's
 `AndroidManifest.xml`.
 

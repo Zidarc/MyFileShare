@@ -1,6 +1,6 @@
 # MyFileShare: plan
 
-Repo: https://github.com/Zidarc/MyFileShare (private).
+Repo: https://github.com/Zidarc/MyFileShare (public since 27 Dec 2026).
 **Platform: native apps.** Android (Kotlin) + Windows and Linux (Tauri), joined by a small Cloudflare relay.
 
 > **Changed on 23 Dec 2026.** Milestones M0 to M3 built a web app (PWA) and proved pairing, the relay and phone → laptop
