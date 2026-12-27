@@ -27,6 +27,9 @@ Everything below is derived from the bytes of that string:
 - The relay speaks only text: `{"type":"peer","online":true|false}`. A socket gets it when it joins, and again every time the
   other role joins or leaves. **Every `online: true` starts a new session** (section 4).
 - Binary frames go to the other role unchanged. If it isn't there they are dropped.
+- **Limits.** A pair may send `PAIR_MESSAGES_PER_DAY` messages (about 5 GB), which come back evenly over the day. With none left, both hear
+  `online: false`, and `PAIR_REST_SECONDS` later `online: true` again if both are there. Whoever keeps sending in between is closed with
+  code **1008**, a frame over 1 MiB with **1009**.
 - Keepalive: the text `ping`, which the relay answers with `pong` without waking up. The laptop sends one every 60 s. The phone starts
   with 4 minutes and goes up to 15 while the connection survives that (radio use costs battery). Measured on 23 Dec 2026: the relay kept
   a silent connection open for 25 minutes.

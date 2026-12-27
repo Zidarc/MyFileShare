@@ -50,8 +50,9 @@ A second independent review of everything changed since the audit (23 Dec 2026).
 | [x] | F27 | ⚪ | `engine.rs` (`Cmd::Retry`) | A double click on "Try again" while the phone is away sends the file twice. (T) | The old entry can only be tried again once. |
 
 ## Known and accepted
-- **The relay has no limit on requests.** The worst case is that a stranger uses up the free daily allowance: the internet path rests until the
-  next day, Wi-Fi goes on, and there is no bill.
+- **One pair can't use up the relay any more** (27 Dec 2026: about 5 GB a day each, 8% of the free allowance). Somebody who does it on purpose
+  still can: Cloudflare counts a request before our code can refuse it, and its firewall can't be set up for a `workers.dev` address. Then the
+  internet path rests until the next day, Wi-Fi goes on, and there is no bill.
 - The first phone that scans a code is the one that gets paired. The laptop shows its name, a code works once and for ten minutes at most.
 - On the same Wi-Fi, a device can recognise "that is the same pair as yesterday" by the id in the first message. It can't read anything.
 - The phone's port is open on every network it is in. It answers only to its own computers, and is limited in size, number and time.

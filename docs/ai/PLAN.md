@@ -227,6 +227,8 @@ Automatic clipboard copies are never written to disk and never appear in the his
 | 23 Dec (dev) | Photos from the picker are named by the moment they were taken | Android gives only a number instead of the name |
 | 23 Dec (dev) | Without the relay the laptop looks for the phone every 20 seconds, with it 4 times and then waits for word from the phone | Without internet nothing else can tell it. It was 60 seconds, and 36 seconds passed in a test. |
 | 23 Dec (dev) | The Windows installer is not on the website | Nothing needs it there; the phone app is, because the pairing page offers it |
+| 27 Dec (dev) | A pair may send about 5 GB a day over the relay, then in portions | One heavy user or a broken app must not take the day from everybody. The relay only says "the other one is away", so the apps needed no change |
+| 27 Dec (dev) | No limit by IP address | It would not help: Cloudflare counts the request before our code runs. And many phones share one address on mobile data |
 | 27 Dec (dev) | The start page links to the Windows installer on the GitHub release | The repo is public now, and a visitor needs both. The file itself stays on GitHub, so there is one copy to update |
 
 ## 12. The Android app in detail

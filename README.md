@@ -135,8 +135,9 @@ Android doesn't let apps look at the clipboard in the background. So there are s
 - In Windows 11, *Send to* is under **Show more options**.
 - There are no automatic updates. Install a new version over the old one; the two stay connected.
 - One phone per laptop. A phone can be connected to several laptops.
-- The apps meet on a relay that runs on a free plan. If it is ever used up for the day, only the same Wi-Fi works until the next day. You can
-  [run your own](#building-it-yourself).
+- Over the internet a pair can move about 5 GB a day at full speed. After that it goes on in small portions with pauses in between, because
+  everybody shares one relay on a free plan. On the same Wi-Fi there is no limit.
+- If that relay is ever used up for the day, only the same Wi-Fi works until the next day. You can [run your own](#building-it-yourself).
 
 **Tested on** Windows 11 and Android 16. Older Android versions down to 10 should work, but nobody has tried them. The Linux version is not
 finished.
@@ -198,7 +199,7 @@ To sign the phone app with your own key, put a `keystore.properties` next to `gr
 
 **Your own relay:** copy the easy version (`web` in the code) to `apps/hub/public/MyFileShare.apk`, run `npm run deploy`, and put the address you get into
 `HUB` in `apps/desktop/src-tauri/src/main.rs` and `apps/android/app/src/main/kotlin/com/zidarc/myfileshare/App.kt`, and into the phone app's
-`AndroidManifest.xml`.
+`AndroidManifest.xml`. How much one pair may send is in `apps/hub/wrangler.jsonc`.
 
 ### Tests
 
