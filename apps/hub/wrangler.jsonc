@@ -10,6 +10,13 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/ws"]
   },
+  // What one pair may send through the relay. The free plan has 100,000 requests a day for all pairs together, and 20 messages count as
+  // one. 1 GB is about 32,768 messages (64 KiB pieces, each with an answer), so this is about 5 GB, or 8% of the day.
+  // Your own relay, only for you? Then make it 2000000. After changing this: npm run types
+  "vars": {
+    "PAIR_MESSAGES_PER_DAY": 163840,
+    "PAIR_REST_SECONDS": 300
+  },
   "durable_objects": {
     "bindings": [{ "name": "ROOM", "class_name": "Room" }]
   },
